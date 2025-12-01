@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.2.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArranjoFacil.API", "ArranjoFacil.API.csproj", "{9491BF50-9147-F7F5-33E8-F06A3EA31D05}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9491BF50-9147-F7F5-33E8-F06A3EA31D05}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9491BF50-9147-F7F5-33E8-F06A3EA31D05}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9491BF50-9147-F7F5-33E8-F06A3EA31D05}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9491BF50-9147-F7F5-33E8-F06A3EA31D05}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {49C159E7-581A-4B01-A010-23DF9A88FCD1}
+	EndGlobalSection
+EndGlobal

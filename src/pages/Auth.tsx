@@ -1,0 +1,224 @@
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Music } from 'lucide-react';
+import { useStore } from '../store/useStore';
+import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { useToast } from '../components/ui/Toast';
+import api from '../services/api';
+
+export const Login = () => {
+    const navigate = useNavigate();
+    const { login } = useStore();
+    const { toast } = useToast();
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsLoading(true);
+
+        try {
+            const response = await api.post('/auth/login', { email, password });
+            const { token, user } = response.data;
+            login(token, user);
+            toast('Login realizado com sucesso!', 'success');
+            navigate('/');
+        } catch (error: any) {
+            console.error(error);
+            toast(error.response?.data || 'Erro ao fazer login', 'error');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dark-bg px-4">
+            <div className="w-full max-w-md bg-white dark:bg-dark-surface p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-dark-border">
+                <div className="text-center mb-8">
+                    <div className="inline-flex items-center justify-center p-3 bg-primary-100 dark:bg-primary-900/30 rounded-xl mb-4 text-primary-600">
+                        <Music className="h-8 w-8" />
+                    </div>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Bem-vindo de volta</h1>
+                    <p className="text-gray-500 dark:text-gray-400 mt-2">Entre para acessar suas cifras e playlists</p>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-6">
+                    <Input
+                        label="Email"
+                        type="email"
+                        placeholder="seu@email.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                    />
+                    <div className="space-y-1">
+                        <Input
+                            label="Senha"
+                            type="password"
+                            placeholder="••••••••"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            required
+                        />
+                        <div className="flex justify-end">
+                            <Link to="/forgot-password" className="text-sm text-primary-600 hover:underline">
+                                Esqueceu a senha?
+                            </Link>
+                        </div>
+                    </div>
+
+                    <Button type="submit" className="w-full" size="lg" isLoading={isLoading}>
+                        Entrar
+                    </Button>
+                </form>
+
+                <div className="mt-6 text-center text-sm text-gray-500">
+                    Não tem uma conta?{' '}
+                    <Link to="/signup" className="text-primary-600 font-medium hover:underline">
+                        Criar conta
+                    </Link>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export const Signup = () => {
+    const navigate = useNavigate();
+    const { login } = useStore();
+    const { toast } = useToast();
+    const [isLoading, setIsLoading] = useState(false);
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (password !== confirmPassword) {
+            toast('As senhas não coincidem', 'error');
+            return;
+        }
+
+        setIsLoading(true);
+        try {
+            const response = await api.post('/auth/register', { name, email, password });
+            const { token, user } = response.data;
+            login(token, user);
+            toast('Conta criada com sucesso!', 'success');
+            navigate('/');
+        } catch (error: any) {
+            console.error(error);
+            toast(error.response?.data?.[0]?.description || 'Erro ao criar conta', 'error');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen flex bg-white dark:bg-dark-bg">
+            {/* Left Column - Info */}
+            <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-primary-900 to-secondary-900 relative overflow-hidden items-center justify-center p-12 text-white">
+                <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1514320291840-2e0a9bf2a9ae?ixlib=rb-4.0.3&auto=format&fit=crop&w=2070&q=80')] opacity-20 bg-cover bg-center mix-blend-overlay"></div>
+                <div className="relative z-10 max-w-lg space-y-8">
+                    <div className="inline-flex items-center justify-center p-4 bg-white/10 backdrop-blur-sm rounded-2xl mb-4 border border-white/20">
+                        <Music className="h-10 w-10 text-white" />
+                    </div>
+                    <h1 className="text-4xl font-bold leading-tight">
+                        Junte-se à nossa comunidade de músicos.
+                    </h1>
+                    <div className="space-y-6 text-lg text-primary-100">
+                        <div className="flex items-center gap-4">
+                            <div className="h-10 w-10 rounded-full bg-white/10 flex items-center justify-center">
+                                <span className="font-bold">1</span>
+                            </div>
+                            <p>Organize suas cifras em um só lugar</p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <div className="h-10 w-10 rounded-full bg-white/10 flex items-center justify-center">
+                                <span className="font-bold">2</span>
+                            </div>
+                            <p>Crie repertórios para seus shows</p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <div className="h-10 w-10 rounded-full bg-white/10 flex items-center justify-center">
+                                <span className="font-bold">3</span>
+                            </div>
+                            <p>Acesse o modo performance exclusivo</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Right Column - Form */}
+            <div className="w-full lg:w-1/2 flex items-center justify-center p-8 relative">
+                {/* Back to Home Button */}
+                <Link
+                    to="/"
+                    className="absolute top-8 left-8 text-gray-500 hover:text-primary-600 transition-colors flex items-center gap-2 text-sm font-medium"
+                >
+                    ← Voltar para Home
+                </Link>
+
+                <div className="w-full max-w-md space-y-8">
+                    <div className="text-center lg:text-left">
+                        <h2 className="text-3xl font-bold text-gray-900 dark:text-white">Crie sua conta</h2>
+                        <p className="text-gray-500 dark:text-gray-400 mt-2">Preencha seus dados para começar</p>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="space-y-6">
+                        <Input
+                            label="Nome completo"
+                            placeholder="Seu nome"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            required
+                            className="h-12"
+                        />
+                        <Input
+                            label="Email"
+                            type="email"
+                            placeholder="seu@email.com"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                            className="h-12"
+                        />
+                        <Input
+                            label="Senha"
+                            type="password"
+                            placeholder="••••••••"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            required
+                            className="h-12"
+                        />
+                        <Input
+                            label="Confirmar senha"
+                            type="password"
+                            placeholder="••••••••"
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            required
+                            className="h-12"
+                        />
+
+                        <Button type="submit" className="w-full h-12 text-lg" size="lg" isLoading={isLoading}>
+                            Criar conta
+                        </Button>
+                    </form>
+
+                    <div className="text-center text-sm text-gray-500">
+                        Já tem uma conta?{' '}
+                        <Link to="/login" className="text-primary-600 font-medium hover:underline">
+                            Entrar
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};

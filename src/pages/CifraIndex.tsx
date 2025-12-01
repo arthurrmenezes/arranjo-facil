@@ -1,0 +1,201 @@
+import { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { Search, Plus, Heart, Music } from 'lucide-react';
+import { useStore } from '../store/useStore';
+import { Input } from '../components/ui/Input';
+import { Button } from '../components/ui/Button';
+import { Card, CardContent } from '../components/ui/Card';
+import { Badge } from '../components/ui/Badge';
+import { Layout } from '../components/layout/Layout';
+
+type SortOption = 'newest' | 'oldest' | 'a-z' | 'z-a' | 'popular';
+type FilterOption = 'all' | 'mine' | 'favorites';
+
+export const CifraIndex = () => {
+    const { fetchCifras, cifras, isAuthenticated, currentUser } = useStore();
+    const [search, setSearch] = useState('');
+    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+    const [sortBy, setSortBy] = useState<SortOption>('newest');
+    const [filterBy, setFilterBy] = useState<FilterOption>('all');
+
+    // Fetch data when filters change
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            fetchCifras({
+                search,
+                filter: filterBy,
+                sort: sortBy,
+                limit: 50
+            });
+        }, 300); // Debounce search
+
+        return () => clearTimeout(timer);
+    }, [fetchCifras, search, filterBy, sortBy]);
+
+    const categories = useMemo(() => {
+        const allTags = cifras.flatMap(c => c.tags);
+        return Array.from(new Set(allTags));
+    }, [cifras]);
+
+    const filteredCifras = useMemo(() => {
+        if (!selectedCategory) return cifras;
+        return cifras.filter(cifra => cifra.tags.includes(selectedCategory));
+    }, [cifras, selectedCategory]);
+
+    return (
+        <Layout>
+            <div className="space-y-6">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Cifras</h1>
+                        <p className="text-gray-500 dark:text-gray-400">Explore o repertório da comunidade</p>
+                    </div>
+
+                    {isAuthenticated && (
+                        <Link to="/cifras/new">
+                            <Button leftIcon={<Plus className="h-4 w-4" />}>
+                                Nova Cifra
+                            </Button>
+                        </Link>
+                    )}
+                </div>
+
+                <div className="flex flex-col gap-6">
+                    <div className="flex gap-4">
+                        <div className="flex-1">
+                            <Input
+                                placeholder="Buscar por música ou artista..."
+                                leftIcon={<Search className="h-5 w-5 text-gray-400" />}
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                className="h-12 text-lg shadow-sm"
+                            />
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <select
+                                value={sortBy}
+                                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                                className="h-12 px-4 rounded-lg border border-gray-300 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-dark-surface dark:border-dark-border dark:text-white cursor-pointer"
+                            >
+                                <option value="newest">Mais recentes</option>
+                                <option value="oldest">Mais antigas</option>
+                                <option value="popular">Populares</option>
+                                <option value="a-z">A-Z</option>
+                                <option value="z-a">Z-A</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+                        <div className="flex gap-2 overflow-x-auto pb-2 md:pb-0 no-scrollbar w-full md:w-auto">
+                            <Button
+                                variant={selectedCategory === null ? 'primary' : 'secondary'}
+                                size="sm"
+                                onClick={() => setSelectedCategory(null)}
+                                className="whitespace-nowrap"
+                            >
+                                Todas
+                            </Button>
+                            {categories.map(cat => (
+                                <Button
+                                    key={cat}
+                                    variant={selectedCategory === cat ? 'primary' : 'secondary'}
+                                    size="sm"
+                                    onClick={() => setSelectedCategory(cat)}
+                                    className="whitespace-nowrap"
+                                >
+                                    {cat}
+                                </Button>
+                            ))}
+                        </div>
+
+                        {isAuthenticated && (
+                            <div className="flex bg-gray-100 dark:bg-gray-800 p-1 rounded-lg shrink-0">
+                                <button
+                                    onClick={() => setFilterBy('all')}
+                                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${filterBy === 'all'
+                                        ? 'bg-white dark:bg-dark-surface text-gray-900 dark:text-white shadow-sm'
+                                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                                        }`}
+                                >
+                                    Geral
+                                </button>
+                                <button
+                                    onClick={() => setFilterBy('mine')}
+                                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${filterBy === 'mine'
+                                        ? 'bg-white dark:bg-dark-surface text-gray-900 dark:text-white shadow-sm'
+                                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                                        }`}
+                                >
+                                    Minhas
+                                </button>
+                                <button
+                                    onClick={() => setFilterBy('favorites')}
+                                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${filterBy === 'favorites'
+                                        ? 'bg-white dark:bg-dark-surface text-gray-900 dark:text-white shadow-sm'
+                                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                                        }`}
+                                >
+                                    Favoritas
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {filteredCifras.length === 0 ? (
+                    <div className="text-center py-12">
+                        <div className="bg-gray-100 dark:bg-gray-800 rounded-full p-4 inline-flex mb-4">
+                            <Music className="h-8 w-8 text-gray-400" />
+                        </div>
+                        <h3 className="text-lg font-medium text-gray-900 dark:text-white">Nenhuma cifra encontrada</h3>
+                        <p className="text-gray-500 dark:text-gray-400 mt-1">
+                            Tente buscar por outro termo ou limpe os filtros.
+                        </p>
+                        {isAuthenticated && (
+                            <Link to="/cifras/new" className="mt-4 inline-block">
+                                <Button variant="outline">Criar cifra</Button>
+                            </Link>
+                        )}
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {filteredCifras.map((cifra) => (
+                            <Link key={cifra.id} to={`/cifras/${cifra.id}`}>
+                                <Card hoverable className="h-full flex flex-col">
+                                    <CardContent className="flex-1">
+                                        <div className="flex justify-between items-start mb-2">
+                                            <div>
+                                                <h3 className="font-semibold text-gray-900 dark:text-white line-clamp-1">
+                                                    {cifra.title}
+                                                </h3>
+                                                <p className="text-sm text-gray-500 dark:text-gray-400">
+                                                    {cifra.artist}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center text-xs text-gray-400 gap-1">
+                                                <Heart className="h-3 w-3 fill-current" />
+                                                {cifra.likes}
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap gap-2 mt-4">
+                                            {cifra.tags.slice(0, 3).map(tag => (
+                                                <Badge key={tag} variant="secondary">
+                                                    {tag}
+                                                </Badge>
+                                            ))}
+                                            {cifra.tags.length > 3 && (
+                                                <Badge variant="outline">+{cifra.tags.length - 3}</Badge>
+                                            )}
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            </Link>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </Layout>
+    );
+};

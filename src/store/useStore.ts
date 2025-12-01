@@ -1,0 +1,336 @@
+import { create } from 'zustand';
+import api from '../services/api';
+import type { User, Cifra, Playlist, FeedPost } from '../types';
+
+interface AppState {
+    // User Session
+    currentUser: User | null;
+    isAuthenticated: boolean;
+    isLoading: boolean;
+    error: string | null;
+
+    login: (token: string, user: User) => void;
+    logout: () => void;
+    checkAuth: () => Promise<void>;
+
+    // Data
+    users: User[];
+    topUsers: User[];
+    cifras: Cifra[];
+    playlists: Playlist[];
+    feed: FeedPost[];
+
+    // Fetch Actions
+    fetchCifras: (params?: any) => Promise<void>;
+    fetchCifra: (id: string) => Promise<void>;
+    fetchPlaylists: (params?: any) => Promise<void>;
+    fetchFeed: () => Promise<void>;
+    fetchUser: (id: string) => Promise<User | null>;
+    fetchUsers: (params?: any) => Promise<void>;
+
+    // Cifra Actions
+    addCifra: (cifra: Omit<Cifra, 'id' | 'createdAt' | 'updatedAt' | 'likes' | 'favorites'>) => Promise<void>;
+    updateCifra: (id: string, data: Partial<Cifra>) => Promise<void>;
+    deleteCifra: (id: string) => Promise<void>;
+    toggleFavoriteCifra: (cifraId: string) => Promise<void>;
+
+    // Playlist Actions
+    createPlaylist: (playlist: Omit<Playlist, 'id' | 'createdAt' | 'updatedAt' | 'likes'>) => Promise<void>;
+    addToPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
+    removeFromPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
+    deletePlaylist: (id: string) => Promise<void>;
+
+    // Feed Actions
+    addFeedPost: (post: Omit<FeedPost, 'id' | 'createdAt' | 'likes' | 'comments'>) => Promise<void>;
+    toggleLikePost: (postId: string) => Promise<void>;
+    addCommentToPost: (postId: string, content: string) => Promise<void>;
+
+    // User Actions
+    updateProfile: (data: Partial<User>) => Promise<void>;
+    toggleFollow: (userId: string) => Promise<void>;
+}
+
+export const useStore = create<AppState>((set, get) => ({
+    // Initial State
+    currentUser: null,
+    isAuthenticated: false,
+    isLoading: false,
+    error: null,
+    users: [],
+    topUsers: [],
+    cifras: [],
+    playlists: [],
+    feed: [],
+
+    // Session Actions
+    login: (token, user) => {
+        localStorage.setItem('token', token);
+        set({ currentUser: user, isAuthenticated: true });
+    },
+    logout: () => {
+        localStorage.removeItem('token');
+        set({ currentUser: null, isAuthenticated: false });
+    },
+    checkAuth: async () => {
+        const token = localStorage.getItem('token');
+        if (!token) {
+            set({ isAuthenticated: false, currentUser: null });
+            return;
+        }
+        try {
+            const response = await api.get('/auth/me');
+            set({ currentUser: response.data, isAuthenticated: true });
+        } catch (error) {
+            localStorage.removeItem('token');
+            set({ isAuthenticated: false, currentUser: null });
+        }
+    },
+
+    // Fetch Actions
+    fetchCifras: async (params) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get('/musics', { params });
+            set({ cifras: response.data });
+        } catch (error) {
+            console.error('Error fetching cifras:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+    fetchCifra: async (id) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get(`/musics/${id}`);
+            set((state) => {
+                const exists = state.cifras.find(c => c.id === id);
+                if (exists) {
+                    return { cifras: state.cifras.map(c => c.id === id ? response.data : c) };
+                }
+                return { cifras: [...state.cifras, response.data] };
+            });
+        } catch (error) {
+            console.error('Error fetching cifra:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+    fetchPlaylists: async (params) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get('/playlists', { params });
+            set({ playlists: response.data });
+        } catch (error) {
+            console.error('Error fetching playlists:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+    fetchFeed: async () => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get('/feed');
+            set({ feed: response.data });
+        } catch (error) {
+            console.error('Error fetching feed:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+    fetchUser: async (id) => {
+        try {
+            // Check if user is already in state
+            const existingUser = get().users.find(u => u.id === id);
+            if (existingUser) return existingUser;
+
+            const response = await api.get(`/users/${id}`);
+            const user = response.data;
+
+            set((state) => ({ users: [...state.users, user] }));
+            return user;
+        } catch (error) {
+            console.error('Error fetching user:', error);
+            return null;
+        }
+    },
+    fetchUsers: async (params) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get('/users', { params });
+            set({ topUsers: response.data });
+        } catch (error) {
+            console.error('Error fetching users:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+
+    // Cifra Actions
+    addCifra: async (cifraData) => {
+        try {
+            const response = await api.post('/musics', cifraData);
+            set((state) => ({ cifras: [response.data, ...state.cifras] }));
+        } catch (error) {
+            console.error('Error adding cifra:', error);
+            throw error;
+        }
+    },
+    updateCifra: async (id, data) => {
+        try {
+            await api.put(`/musics/${id}`, { ...data, id });
+            set((state) => ({
+                cifras: state.cifras.map(c => c.id === id ? { ...c, ...data } : c)
+            }));
+        } catch (error) {
+            console.error('Error updating cifra:', error);
+            throw error;
+        }
+    },
+    deleteCifra: async (id) => {
+        try {
+            await api.delete(`/musics/${id}`);
+            set((state) => ({
+                cifras: state.cifras.filter(c => c.id !== id)
+            }));
+        } catch (error) {
+            console.error('Error deleting cifra:', error);
+            throw error;
+        }
+    },
+    toggleFavoriteCifra: async (cifraId) => {
+        try {
+            const response = await api.post(`/musics/${cifraId}/favorite`);
+            const { isFavorited, favoritesCount } = response.data;
+
+            set((state) => {
+                const currentUser = state.currentUser;
+                if (!currentUser) return {};
+
+                const newFavorites = isFavorited
+                    ? [...currentUser.favorites, cifraId]
+                    : currentUser.favorites.filter(id => id !== cifraId);
+
+                return {
+                    currentUser: { ...currentUser, favorites: newFavorites },
+                    cifras: state.cifras.map(c => c.id === cifraId ? { ...c, favorites: favoritesCount } : c)
+                };
+            });
+        } catch (error) {
+            console.error('Error toggling favorite:', error);
+        }
+    },
+
+    // Playlist Actions
+    createPlaylist: async (playlistData) => {
+        try {
+            const response = await api.post('/playlists', playlistData);
+            set((state) => ({ playlists: [response.data, ...state.playlists] }));
+        } catch (error) {
+            console.error('Error creating playlist:', error);
+            throw error;
+        }
+    },
+    addToPlaylist: async (playlistId, cifraId) => {
+        try {
+            const response = await api.post(`/playlists/${playlistId}/musics/${cifraId}`);
+            set((state) => ({
+                playlists: state.playlists.map(p => p.id === playlistId ? response.data : p)
+            }));
+        } catch (error) {
+            console.error('Error adding to playlist:', error);
+            throw error;
+        }
+    },
+    removeFromPlaylist: async (playlistId, cifraId) => {
+        try {
+            const response = await api.delete(`/playlists/${playlistId}/musics/${cifraId}`);
+            set((state) => ({
+                playlists: state.playlists.map(p => p.id === playlistId ? response.data : p)
+            }));
+        } catch (error) {
+            console.error('Error removing from playlist:', error);
+            throw error;
+        }
+    },
+    deletePlaylist: async (id) => {
+        try {
+            await api.delete(`/playlists/${id}`);
+            set((state) => ({
+                playlists: state.playlists.filter(p => p.id !== id)
+            }));
+        } catch (error) {
+            console.error('Error deleting playlist:', error);
+            throw error;
+        }
+    },
+
+    // Feed Actions
+    addFeedPost: async (postData) => {
+        try {
+            const response = await api.post('/feed', postData);
+            set((state) => ({ feed: [response.data, ...state.feed] }));
+        } catch (error) {
+            console.error('Error adding feed post:', error);
+            throw error;
+        }
+    },
+    toggleLikePost: async (postId) => {
+        try {
+            const response = await api.post(`/feed/${postId}/like`);
+            const { likes } = response.data;
+            set((state) => ({
+                feed: state.feed.map(p => p.id === postId ? { ...p, likes } : p)
+            }));
+        } catch (error) {
+            console.error('Error toggling like:', error);
+        }
+    },
+    addCommentToPost: async (postId, content) => {
+        try {
+            await api.post(`/feed/${postId}/comments`, { content });
+            set((state) => ({
+                feed: state.feed.map(p => p.id === postId ? { ...p, comments: p.comments + 1 } : p)
+            }));
+        } catch (error) {
+            console.error('Error adding comment:', error);
+            throw error;
+        }
+    },
+    updateProfile: async (data) => {
+        try {
+            const currentUser = get().currentUser;
+            if (!currentUser) return;
+
+            const response = await api.put(`/users/${currentUser.id}`, data);
+            set({ currentUser: response.data });
+        } catch (error) {
+            console.error('Error updating profile:', error);
+            throw error;
+        }
+    },
+    toggleFollow: async (userId) => {
+        try {
+            const response = await api.post(`/users/${userId}/follow`);
+            const { isFollowing } = response.data;
+
+            set((state) => {
+                const currentUser = state.currentUser;
+                if (!currentUser) return {};
+
+                return {
+                    currentUser: {
+                        ...currentUser,
+                        following: isFollowing ? currentUser.following + 1 : currentUser.following - 1
+                    },
+                    users: state.users.map(u => u.id === userId ? {
+                        ...u,
+                        followers: isFollowing ? u.followers + 1 : u.followers - 1
+                    } : u)
+                };
+            });
+        } catch (error) {
+            console.error('Error toggling follow:', error);
+            throw error;
+        }
+    },
+}));

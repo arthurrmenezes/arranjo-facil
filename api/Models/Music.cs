@@ -1,0 +1,42 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace ArranjoFacil.API.Models;
+
+public class Music
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    [Required]
+    public string Title { get; set; } = string.Empty;
+
+    [Required]
+    public string Artist { get; set; } = string.Empty;
+
+    [Required]
+    public string Content { get; set; } = string.Empty;
+
+    public string OriginalKey { get; set; } = "C";
+
+    public string Category { get; set; } = "Outros"; // Sertanejo, Gospel, MPB, Rock, Pop, Pagode, Samba, Forró, Outros
+
+    public string Visibility { get; set; } = "public"; // public, private
+
+    public List<string> Tags { get; set; } = new();
+
+    public int Likes { get; set; }
+    public int Favorites { get; set; }
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    // Foreign Key
+    public string AuthorId { get; set; } = string.Empty;
+
+    [ForeignKey("AuthorId")]
+    public virtual ApplicationUser? Author { get; set; }
+
+    public virtual ICollection<ApplicationUser> FavoritedBy { get; set; } = new List<ApplicationUser>();
+    public virtual ICollection<Playlist> Playlists { get; set; } = new List<Playlist>();
+}

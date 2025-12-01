@@ -1,0 +1,150 @@
+using ArranjoFacil.API.Data;
+using ArranjoFacil.API.DTOs;
+using ArranjoFacil.API.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+
+namespace ArranjoFacil.API.Controllers;
+
+[ApiController]
+[Route("api/users")]
+public class UsersController : ControllerBase
+{
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ApplicationDbContext _context;
+
+    public UsersController(UserManager<ApplicationUser> userManager, ApplicationDbContext context)
+    {
+        _userManager = userManager;
+        _context = context;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<UserDto>>> GetUsers(
+        [FromQuery] int limit = 10,
+        [FromQuery] string sort = "followers")
+    {
+        var query = _userManager.Users
+            .Include(u => u.Followers)
+            .AsQueryable();
+
+        if (sort == "followers")
+        {
+            query = query.OrderByDescending(u => u.Followers.Count);
+        }
+
+        var users = await query
+            .Take(limit)
+            .Select(u => new UserDto
+            {
+                Id = u.Id,
+                Name = u.Name,
+                Username = u.UserName!,
+                Email = u.Email!,
+                Avatar = u.Avatar,
+                Followers = u.Followers.Count
+            })
+            .ToListAsync();
+
+        return Ok(users);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<ActionResult<UserDto>> GetUser(string id)
+    {
+        var user = await _userManager.Users
+            .Include(u => u.FavoriteMusics)
+            .Include(u => u.Followers)
+            .FirstOrDefaultAsync(u => u.Id == id);
+
+        if (user == null)
+        {
+            return NotFound();
+        }
+
+        return Ok(new UserDto
+        {
+            Id = user.Id,
+            Name = user.Name,
+            Username = user.UserName!,
+            Email = user.Email!,
+            Avatar = user.Avatar,
+            Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
+            Followers = user.Followers.Count
+        });
+    }
+
+    [HttpPut("{id}")]
+    [Authorize]
+    public async Task<ActionResult<UserDto>> UpdateUser(string id, UpdateUserDto dto)
+    {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (currentUserId != id)
+        {
+            return Forbid();
+        }
+
+        var user = await _userManager.FindByIdAsync(id);
+        if (user == null)
+        {
+            return NotFound();
+        }
+
+        user.Name = dto.Name;
+        user.Bio = dto.Bio;
+        user.Avatar = dto.Avatar;
+
+        await _userManager.UpdateAsync(user);
+
+        return Ok(new UserDto
+        {
+            Id = user.Id,
+            Name = user.Name,
+            Email = user.Email!,
+            Avatar = user.Avatar,
+            Favorites = await _context.Entry(user).Collection(u => u.FavoriteMusics).Query().Select(m => m.Id.ToString()).ToListAsync()
+        });
+    }
+
+    [HttpPost("{id}/follow")]
+    [Authorize]
+    public async Task<ActionResult> ToggleFollow(string id)
+    {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (currentUserId == id)
+        {
+            return BadRequest("Cannot follow yourself");
+        }
+
+        var targetUser = await _userManager.FindByIdAsync(id);
+        if (targetUser == null)
+        {
+            return NotFound();
+        }
+
+        var currentUser = await _userManager.Users
+            .Include(u => u.Following)
+            .FirstOrDefaultAsync(u => u.Id == currentUserId);
+
+        if (currentUser == null) return Unauthorized();
+
+        var isFollowing = currentUser.Following.Any(u => u.Id == id);
+
+        if (isFollowing)
+        {
+            var userToUnfollow = currentUser.Following.First(u => u.Id == id);
+            currentUser.Following.Remove(userToUnfollow);
+        }
+        else
+        {
+            currentUser.Following.Add(targetUser);
+        }
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new { isFollowing = !isFollowing });
+    }
+}
