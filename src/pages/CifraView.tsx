@@ -12,7 +12,7 @@ import { useToast } from '../components/ui/Toast';
 export const CifraView = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { cifras, users, currentUser, toggleFavoriteCifra, fetchCifra, isLoading } = useStore();
+    const { cifras, users, currentUser, toggleFavoriteCifra, fetchCifra } = useStore();
     const { toast } = useToast();
 
     const [transpose, setTranspose] = useState(0);

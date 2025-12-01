@@ -62,6 +62,7 @@ export const CifraEditor = () => {
                 tags: tags.split(',').map(t => t.trim()).filter(Boolean),
                 authorId: currentUser.id,
                 visibility: 'public' as const,
+                category: 'Outros',
             };
 
             if (isEditing && id) {

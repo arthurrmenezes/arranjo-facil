@@ -12,7 +12,7 @@ type SortOption = 'newest' | 'oldest' | 'a-z' | 'z-a' | 'popular';
 type FilterOption = 'all' | 'mine' | 'favorites';
 
 export const CifraIndex = () => {
-    const { fetchCifras, cifras, isAuthenticated, currentUser } = useStore();
+    const { fetchCifras, cifras, isAuthenticated } = useStore();
     const [search, setSearch] = useState('');
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [sortBy, setSortBy] = useState<SortOption>('newest');
