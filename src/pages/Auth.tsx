@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { GoogleLogin } from '@react-oauth/google';
+import type { CredentialResponse } from '@react-oauth/google';
 import { Link, useNavigate } from 'react-router-dom';
 import { Music } from 'lucide-react';
 import { useStore } from '../store/useStore';
@@ -9,7 +11,7 @@ import api from '../services/api';
 
 export const Login = () => {
     const navigate = useNavigate();
-    const { login } = useStore();
+    const { login, loginWithGoogle } = useStore();
     const { toast } = useToast();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -33,8 +35,29 @@ export const Login = () => {
         }
     };
 
+    const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
+        if (credentialResponse.credential) {
+            try {
+                setIsLoading(true);
+                await loginWithGoogle(credentialResponse.credential);
+                toast('Login com Google realizado com sucesso!', 'success');
+                navigate('/');
+            } catch (error) {
+                toast('Erro ao fazer login com Google', 'error');
+            } finally {
+                setIsLoading(false);
+            }
+        }
+    };
+
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dark-bg px-4">
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dark-bg px-4 relative">
+            <Link
+                to="/"
+                className="absolute top-8 left-8 text-gray-500 hover:text-primary-600 transition-colors flex items-center gap-2 text-sm font-medium"
+            >
+                ← Voltar para Home
+            </Link>
             <div className="w-full max-w-md bg-white dark:bg-dark-surface p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-dark-border">
                 <div className="text-center mb-8">
                     <div className="inline-flex items-center justify-center p-3 bg-primary-100 dark:bg-primary-900/30 rounded-xl mb-4 text-primary-600">
@@ -74,6 +97,23 @@ export const Login = () => {
                     </Button>
                 </form>
 
+                <div className="relative my-6">
+                    <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-gray-200 dark:border-gray-700"></div>
+                    </div>
+                    <div className="relative flex justify-center text-sm">
+                        <span className="px-2 bg-white dark:bg-dark-surface text-gray-500">Ou continue com</span>
+                    </div>
+                </div>
+
+                <div className="flex justify-center">
+                    <GoogleLogin
+                        onSuccess={handleGoogleSuccess}
+                        onError={() => toast('Erro ao conectar com Google', 'error')}
+                        useOneTap
+                    />
+                </div>
+
                 <div className="mt-6 text-center text-sm text-gray-500">
                     Não tem uma conta?{' '}
                     <Link to="/signup" className="text-primary-600 font-medium hover:underline">
@@ -87,7 +127,7 @@ export const Login = () => {
 
 export const Signup = () => {
     const navigate = useNavigate();
-    const { login } = useStore();
+    const { login, loginWithGoogle } = useStore();
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [name, setName] = useState('');
@@ -115,6 +155,21 @@ export const Signup = () => {
             toast(error.response?.data?.[0]?.description || 'Erro ao criar conta', 'error');
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
+        if (credentialResponse.credential) {
+            try {
+                setIsLoading(true);
+                await loginWithGoogle(credentialResponse.credential);
+                toast('Conta criada com Google com sucesso!', 'success');
+                navigate('/');
+            } catch (error) {
+                toast('Erro ao criar conta com Google', 'error');
+            } finally {
+                setIsLoading(false);
+            }
         }
     };
 
@@ -210,6 +265,23 @@ export const Signup = () => {
                             Criar conta
                         </Button>
                     </form>
+
+                    <div className="relative my-6">
+                        <div className="absolute inset-0 flex items-center">
+                            <div className="w-full border-t border-gray-200 dark:border-gray-700"></div>
+                        </div>
+                        <div className="relative flex justify-center text-sm">
+                            <span className="px-2 bg-white dark:bg-dark-bg text-gray-500">Ou continue com</span>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-center">
+                        <GoogleLogin
+                            onSuccess={handleGoogleSuccess}
+                            onError={() => toast('Erro ao conectar com Google', 'error')}
+                            useOneTap
+                        />
+                    </div>
 
                     <div className="text-center text-sm text-gray-500">
                         Já tem uma conta?{' '}

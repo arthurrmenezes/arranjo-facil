@@ -32,28 +32,11 @@ export const Profile = () => {
     useEffect(() => {
         if (profileUser) {
             // Fetch content for the profile user
-            // Note: fetchCifras and fetchPlaylists currently fetch for currentUser or all. 
-            // We might need to filter by authorId in the component or add params to fetch actions.
-            // Assuming fetchCifras supports params (it does in useStore implementation: fetchCifras(params)).
             fetchCifras({ authorId: profileUser.id });
-            // fetchPlaylists doesn't support params yet in useStore, it fetches all. We filter in component.
             fetchPlaylists();
 
             if (currentUser && profileUser.id !== currentUser.id) {
-                // Check if following (this logic assumes currentUser.following is populated with IDs or objects)
-                // The User interface has `following: number`. It doesn't have the list of followed users.
-                // The backend `ToggleFollow` returns `isFollowing`.
-                // We might need to fetch "am I following this user" status or store it.
-                // For now, let's assume we can't know initial state easily without extra endpoint or data.
-                // But wait, `currentUser` has `following` count.
-                // We need to know if WE follow THEM.
-                // The `users` list in store might have updated `followers` count but not "isFollowing" boolean.
-                // Let's assume for now we don't show initial state correctly unless we fetch it.
-                // Or we can check if `currentUser.following` (if it was a list) contains `profileUser.id`.
-                // But `User` interface says `following: number`.
-                // We need to update `User` interface or `fetchUser` to return `isFollowing` status for the requester.
-                // Or `fetchUser` could return that.
-                // For now, I'll skip initial state check or assume false/fetch.
+                setIsFollowing(!!profileUser.isFollowing);
             }
         }
     }, [profileUser, fetchCifras, fetchPlaylists, currentUser]);
@@ -84,8 +67,12 @@ export const Profile = () => {
     }
 
     const isOwnProfile = currentUser?.id === profileUser.id;
-    const myCifras = cifras.filter(c => c.authorId === profileUser.id);
-    const myPlaylists = playlists.filter(p => p.authorId === profileUser.id);
+    const myCifras = cifras
+        .filter(c => c.authorId === profileUser.id)
+        .sort((a, b) => (b.views || 0) - (a.views || 0));
+    const myPlaylists = playlists
+        .filter(p => p.authorId === profileUser.id)
+        .sort((a, b) => (b.favorites || 0) - (a.favorites || 0));
 
     const handleFollow = async () => {
         if (!currentUser) return;
@@ -108,16 +95,16 @@ export const Profile = () => {
 
                             <div className="flex items-center justify-center md:justify-start gap-6 pt-2">
                                 <div className="text-center">
-                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.followers}</span>
+                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{myCifras.length || 0}</span>
+                                    <span className="text-xs text-gray-500 uppercase tracking-wide">Cifras</span>
+                                </div>
+                                <div className="text-center">
+                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.followers || 0}</span>
                                     <span className="text-xs text-gray-500 uppercase tracking-wide">Seguidores</span>
                                 </div>
                                 <div className="text-center">
-                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.following}</span>
+                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.following || 0}</span>
                                     <span className="text-xs text-gray-500 uppercase tracking-wide">Seguindo</span>
-                                </div>
-                                <div className="text-center">
-                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{myCifras.length}</span>
-                                    <span className="text-xs text-gray-500 uppercase tracking-wide">Cifras</span>
                                 </div>
                             </div>
                         </div>
@@ -157,7 +144,7 @@ export const Profile = () => {
                             )}
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="space-y-8">
                             {myCifras.length > 0 ? myCifras.slice(0, 5).map(cifra => (
                                 <Link key={cifra.id} to={`/cifras/${cifra.id}`}>
                                     <Card hoverable className="p-3">
@@ -169,7 +156,9 @@ export const Profile = () => {
                                 <p className="text-gray-500 text-sm">Nenhuma cifra criada ainda.</p>
                             )}
                             {myCifras.length > 5 && (
-                                <Button variant="ghost" className="w-full text-sm">Ver todas</Button>
+                                <Link to={`/users/${profileUser.id}/cifras`}>
+                                    <Button variant="ghost" className="w-full text-sm">Ver todas</Button>
+                                </Link>
                             )}
                         </div>
                     </div>
@@ -185,7 +174,7 @@ export const Profile = () => {
                             </Link>
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="space-y-8">
                             {myPlaylists.length > 0 ? myPlaylists.slice(0, 5).map(playlist => (
                                 <Link key={playlist.id} to={`/playlists/${playlist.id}`}>
                                     <Card hoverable className="p-3 flex items-center gap-3">
@@ -200,6 +189,11 @@ export const Profile = () => {
                                 </Link>
                             )) : (
                                 <p className="text-gray-500 text-sm">Nenhuma playlist criada ainda.</p>
+                            )}
+                            {myPlaylists.length > 5 && (
+                                <Link to={`/users/${profileUser.id}/playlists`}>
+                                    <Button variant="ghost" className="w-full text-sm">Ver todas</Button>
+                                </Link>
                             )}
                         </div>
                     </div>

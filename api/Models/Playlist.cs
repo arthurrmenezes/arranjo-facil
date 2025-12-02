@@ -29,4 +29,6 @@ public class Playlist
     public virtual ApplicationUser? Author { get; set; }
 
     public virtual ICollection<Music> Musics { get; set; } = new List<Music>();
+    public virtual ICollection<ApplicationUser> FavoritedBy { get; set; } = new List<ApplicationUser>();
+    public int Favorites { get; set; }
 }

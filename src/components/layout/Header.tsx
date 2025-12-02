@@ -17,7 +17,7 @@ export const Header = () => {
     const handleSearch = (e: FormEvent) => {
         e.preventDefault();
         if (searchQuery.trim()) {
-            navigate(`/cifras?search=${encodeURIComponent(searchQuery)}`);
+            navigate(`/search?q=${encodeURIComponent(searchQuery)}`);
         }
     };
 
@@ -55,11 +55,11 @@ export const Header = () => {
 
                     {/* Desktop Nav */}
                     <nav className="hidden md:flex items-center gap-6">
-                        <Link to="/playlists" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
-                            Playlists
-                        </Link>
                         <Link to="/cifras" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
                             Cifras
+                        </Link>
+                        <Link to="/playlists" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
+                            Playlists
                         </Link>
                         <Link to="/feed" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
                             Feed
@@ -100,14 +100,14 @@ export const Header = () => {
                                                 <UserIcon className="h-4 w-4" /> Perfil
                                             </Link>
                                             <Link
-                                                to="/my-cifras"
+                                                to="/cifras"
                                                 className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5"
                                                 onClick={() => setIsProfileMenuOpen(false)}
                                             >
                                                 <FileText className="h-4 w-4" /> Minhas Cifras
                                             </Link>
                                             <Link
-                                                to="/my-playlists"
+                                                to="/playlists"
                                                 className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5"
                                                 onClick={() => setIsProfileMenuOpen(false)}
                                             >

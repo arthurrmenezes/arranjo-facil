@@ -51,7 +51,17 @@ public class MusicsController : ControllerBase
         {
             var userId = _userManager.GetUserId(User);
             if (userId == null) return Unauthorized();
-            query = query.Where(c => c.FavoritedBy.Any(u => u.Id == userId));
+            // Only show public favorites or favorites that are mine (though favorites are usually public)
+            // Ideally, if I favorited a private song (which shouldn't happen unless I owned it then made it private), 
+            // I should see it if I own it. But for simplicity, let's just show public ones + my own.
+            query = query.Where(c => c.FavoritedBy.Any(u => u.Id == userId) && (c.Visibility == "public" || c.AuthorId == userId));
+        }
+        else if (filter == "library")
+        {
+            var userId = _userManager.GetUserId(User);
+            if (userId == null) return Unauthorized();
+            // Library = Mine + Favorites
+            query = query.Where(c => c.AuthorId == userId || (c.FavoritedBy.Any(u => u.Id == userId) && c.Visibility == "public"));
         }
         else
         {
@@ -69,9 +79,11 @@ public class MusicsController : ControllerBase
         query = sort switch
         {
             "oldest" => query.OrderBy(c => c.CreatedAt),
-            "popular" => query.OrderByDescending(c => c.Likes),
-            "az" => query.OrderBy(c => c.Title),
-            "za" => query.OrderByDescending(c => c.Title),
+            "popular" => query.OrderByDescending(c => c.Views),
+            "favorites" => query.OrderByDescending(c => c.Favorites),
+            "az" => query.OrderBy(c => c.Title.ToLower()),
+            "za" => query.OrderByDescending(c => c.Title.ToLower()),
+            "z-a" => query.OrderByDescending(c => c.Title.ToLower()), // Fix for frontend sending "z-a"
             _ => query.OrderByDescending(c => c.CreatedAt)
         };
 
@@ -98,6 +110,19 @@ public class MusicsController : ControllerBase
         {
             return NotFound();
         }
+
+        // Check Visibility
+        if (music.Visibility == "private")
+        {
+            var userId = _userManager.GetUserId(User);
+            if (music.AuthorId != userId)
+            {
+                return Forbid();
+            }
+        }
+
+        music.Views++;
+        await _context.SaveChangesAsync();
 
         return music;
     }
@@ -136,6 +161,7 @@ public class MusicsController : ControllerBase
         existingMusic.Artist = music.Artist;
         existingMusic.Content = music.Content;
         existingMusic.OriginalKey = music.OriginalKey;
+        existingMusic.Tuning = music.Tuning;
         existingMusic.Category = music.Category;
         existingMusic.Visibility = music.Visibility;
         existingMusic.UpdatedAt = DateTime.UtcNow;

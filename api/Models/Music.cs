@@ -18,6 +18,7 @@ public class Music
     public string Content { get; set; } = string.Empty;
 
     public string OriginalKey { get; set; } = "C";
+    public string Tuning { get; set; } = "E A D G B E";
 
     public string Category { get; set; } = "Outros"; // Sertanejo, Gospel, MPB, Rock, Pop, Pagode, Samba, Forró, Outros
 
@@ -27,6 +28,7 @@ public class Music
 
     public int Likes { get; set; }
     public int Favorites { get; set; }
+    public int Views { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

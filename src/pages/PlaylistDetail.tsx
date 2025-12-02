@@ -1,30 +1,76 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Play, Trash2, Plus } from 'lucide-react';
+import { Play, Trash2, Plus, Edit2, Heart, Search, Share2 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Avatar } from '../components/ui/Avatar';
 import { useToast } from '../components/ui/Toast';
-import { ConfirmModal } from '../components/ui/Modal';
+import { ConfirmModal, Modal } from '../components/ui/Modal';
+import { Input } from '../components/ui/Input';
+import api from '../services/api';
+import type { Cifra } from '../types';
 
 export const PlaylistDetail = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { playlists, fetchPlaylists, currentUser, removeFromPlaylist } = useStore();
+    const { playlists, fetchPlaylist, currentUser, removeFromPlaylist, updatePlaylist, toggleFavoritePlaylist, addToPlaylist } = useStore();
     const { toast } = useToast();
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+    // Edit State
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [editTitle, setEditTitle] = useState('');
+    const [editDesc, setEditDesc] = useState('');
+    const [editVisibility, setEditVisibility] = useState('public');
+
+    // Add Music State
+    const [isAddMusicModalOpen, setIsAddMusicModalOpen] = useState(false);
+    const [libraryMusics, setLibraryMusics] = useState<Cifra[]>([]);
+    const [isLoadingLibrary, setIsLoadingLibrary] = useState(false);
+    const [librarySearch, setLibrarySearch] = useState('');
+
     useEffect(() => {
-        if (playlists.length === 0) {
-            fetchPlaylists();
+        if (id) {
+            fetchPlaylist(id);
         }
-    }, [fetchPlaylists, playlists.length]);
+    }, [id, fetchPlaylist]);
 
     const playlist = playlists.find(p => p.id === id);
-    // Author is now populated in the playlist object from backend
-    const author = playlist?.authorId ? { name: 'Usuário', avatar: undefined } : undefined; // Simplified, ideally we get author info from playlist
+
+    useEffect(() => {
+        if (playlist) {
+            setEditTitle(playlist.title);
+            setEditDesc(playlist.description || '');
+            setEditVisibility(playlist.visibility);
+        }
+    }, [playlist]);
+
+    // Fetch library when modal opens
+    useEffect(() => {
+        if (isAddMusicModalOpen && currentUser) {
+            const fetchLibrary = async () => {
+                setIsLoadingLibrary(true);
+                try {
+                    const response = await api.get('/musics', {
+                        params: {
+                            filter: 'library',
+                            limit: 100, // Fetch a good amount
+                            sort: 'recent'
+                        }
+                    });
+                    setLibraryMusics(response.data);
+                } catch (error) {
+                    console.error('Error fetching library:', error);
+                    toast('Erro ao carregar suas músicas', 'error');
+                } finally {
+                    setIsLoadingLibrary(false);
+                }
+            };
+            fetchLibrary();
+        }
+    }, [isAddMusicModalOpen, currentUser, toast]);
 
     if (!playlist) {
         return (
@@ -38,8 +84,9 @@ export const PlaylistDetail = () => {
     }
 
     const playlistCifras = playlist.musics || [];
-
     const isOwner = currentUser?.id === playlist.authorId;
+    const author = playlist.author;
+    const isFavorited = currentUser && playlist.favoritedBy?.some(u => u.id === currentUser.id);
 
     const handleRemoveTrack = (cifraId: string) => {
         if (id) {
@@ -47,6 +94,63 @@ export const PlaylistDetail = () => {
             toast('Música removida da playlist', 'success');
         }
     };
+
+    const handleUpdatePlaylist = async () => {
+        if (!editTitle.trim() || !id) return;
+
+        try {
+            await updatePlaylist(id, {
+                title: editTitle,
+                description: editDesc,
+                visibility: editVisibility as 'public' | 'private'
+            });
+            toast('Playlist atualizada com sucesso!', 'success');
+            setIsEditModalOpen(false);
+        } catch (error) {
+            toast('Erro ao atualizar playlist', 'error');
+        }
+    };
+
+    const handleDeletePlaylist = async () => {
+        if (!id) return;
+        try {
+            await useStore.getState().deletePlaylist(id);
+            toast('Playlist excluída com sucesso', 'success');
+            navigate('/playlists');
+        } catch (error) {
+            toast('Erro ao excluir playlist', 'error');
+        }
+    };
+
+    const handleToggleFavorite = async () => {
+        if (!currentUser) {
+            toast('Faça login para curtir playlists', 'error');
+            return;
+        }
+        if (id) {
+            await toggleFavoritePlaylist(id);
+        }
+    };
+
+    const handleAddToPlaylist = async (cifraId: string) => {
+        if (!id) return;
+        try {
+            await addToPlaylist(id, cifraId);
+            toast('Música adicionada!', 'success');
+        } catch (error) {
+            toast('Erro ao adicionar música', 'error');
+        }
+    };
+
+    const handleShare = () => {
+        navigator.clipboard.writeText(window.location.href);
+        toast('Link copiado para a área de transferência!', 'success');
+    };
+
+    const filteredLibrary = libraryMusics.filter(m =>
+        m.title.toLowerCase().includes(librarySearch.toLowerCase()) ||
+        m.artist.toLowerCase().includes(librarySearch.toLowerCase())
+    );
 
     return (
         <Layout>
@@ -65,15 +169,63 @@ export const PlaylistDetail = () => {
 
                     <div className="flex-1 space-y-4">
                         <div>
-                            <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{playlist.title}</h1>
+                            <div className="flex items-center justify-between gap-4">
+                                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{playlist.title}</h1>
+                                <div className="flex gap-2">
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        leftIcon={<Heart className={isFavorited ? "fill-red-500 text-red-500" : ""} />}
+                                        onClick={handleToggleFavorite}
+                                    >
+                                        {playlist.favorites}
+                                    </Button>
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        leftIcon={<Share2 className="h-4 w-4" />}
+                                        onClick={handleShare}
+                                    >
+                                        Compartilhar
+                                    </Button>
+                                    {isOwner && (
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            leftIcon={<Edit2 className="h-4 w-4" />}
+                                            onClick={() => setIsEditModalOpen(true)}
+                                        >
+                                            Editar
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
                             <p className="text-gray-500 dark:text-gray-400 text-lg">{playlist.description}</p>
                         </div>
 
                         <div className="flex items-center gap-2">
-                            <Avatar src={author?.avatar} size="sm" />
-                            <span className="text-sm font-medium">Criado por {author?.name}</span>
+                            <div className="flex items-center gap-2">
+                                <Avatar src={author?.avatar} size="sm" />
+                                <span className="text-sm font-medium">
+                                    Criado por{' '}
+                                    <Link
+                                        to={`/users/${playlist.authorId}`}
+                                        className="hover:underline hover:text-primary-600 transition-colors"
+                                    >
+                                        {author?.name || 'Usuário'}
+                                    </Link>
+                                </span>
+                            </div>
                             <span className="text-gray-300 dark:text-gray-600">•</span>
                             <span className="text-sm text-gray-500">{playlist.musics?.length || 0} músicas</span>
+                            {playlist.visibility === 'private' && (
+                                <>
+                                    <span className="text-gray-300 dark:text-gray-600">•</span>
+                                    <span className="text-xs font-medium bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded text-gray-600 dark:text-gray-400">
+                                        Privada
+                                    </span>
+                                </>
+                            )}
                         </div>
 
                         <div className="flex gap-3 pt-2">
@@ -83,11 +235,14 @@ export const PlaylistDetail = () => {
                                 </Button>
                             </Link>
                             {isOwner && (
-                                <Link to="/cifras">
-                                    <Button variant="secondary" size="lg" leftIcon={<Plus className="h-5 w-5" />}>
-                                        Adicionar músicas
-                                    </Button>
-                                </Link>
+                                <Button
+                                    variant="secondary"
+                                    size="lg"
+                                    leftIcon={<Plus className="h-5 w-5" />}
+                                    onClick={() => setIsAddMusicModalOpen(true)}
+                                >
+                                    Adicionar músicas
+                                </Button>
                             )}
                         </div>
                     </div>
@@ -99,9 +254,9 @@ export const PlaylistDetail = () => {
                         <div className="text-center py-12 bg-gray-50 dark:bg-white/5 rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
                             <p className="text-gray-500">Esta playlist está vazia.</p>
                             {isOwner && (
-                                <Link to="/cifras" className="inline-block mt-2">
-                                    <Button variant="ghost" size="sm">Explorar cifras</Button>
-                                </Link>
+                                <Button variant="ghost" size="sm" onClick={() => setIsAddMusicModalOpen(true)} className="mt-2">
+                                    Adicionar músicas
+                                </Button>
                             )}
                         </div>
                     ) : (
@@ -118,9 +273,9 @@ export const PlaylistDetail = () => {
                                     </Link>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-4">
                                     <span className="text-xs font-bold bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded text-gray-600 dark:text-gray-400">
-                                        {cifra.originalKey}
+                                        Tom: {cifra.originalKey}
                                     </span>
 
                                     {isOwner && (
@@ -130,7 +285,7 @@ export const PlaylistDetail = () => {
                                             className="text-gray-400 hover:text-red-500"
                                             onClick={() => setConfirmDeleteId(cifra.id)}
                                         >
-                                            <Trash2 className="h-4 w-4" />
+                                            <Trash2 className="h-6 w-6" />
                                         </Button>
                                     )}
                                 </div>
@@ -147,6 +302,131 @@ export const PlaylistDetail = () => {
                     description="Tem certeza que deseja remover esta música da playlist?"
                     confirmText="Remover"
                 />
+
+                {/* Edit Modal */}
+                <Modal
+                    isOpen={isEditModalOpen}
+                    onClose={() => setIsEditModalOpen(false)}
+                    title="Editar Playlist"
+                    footer={
+                        <div className="flex justify-between w-full">
+                            <Button
+                                variant="ghost"
+                                className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                onClick={() => {
+                                    if (window.confirm('Tem certeza que deseja excluir esta playlist? Esta ação não pode ser desfeita.')) {
+                                        handleDeletePlaylist();
+                                    }
+                                }}
+                            >
+                                Excluir Playlist
+                            </Button>
+                            <div className="flex gap-2">
+                                <Button variant="ghost" onClick={() => setIsEditModalOpen(false)}>Cancelar</Button>
+                                <Button onClick={handleUpdatePlaylist}>Salvar</Button>
+                            </div>
+                        </div>
+                    }
+                >
+                    <div className="space-y-4">
+                        <Input
+                            label="Nome da Playlist"
+                            value={editTitle}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            placeholder="Ex: Repertório Barzinho"
+                        />
+                        <div className="space-y-1">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Descrição (opcional)
+                            </label>
+                            <textarea
+                                className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-dark-surface dark:border-dark-border dark:text-white resize-none h-24"
+                                value={editDesc}
+                                onChange={(e) => setEditDesc(e.target.value)}
+                                placeholder="Sobre o que é essa playlist?"
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Visibilidade
+                            </label>
+                            <div className="flex gap-4">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        name="editVisibility"
+                                        value="public"
+                                        checked={editVisibility === 'public'}
+                                        onChange={(e) => setEditVisibility(e.target.value)}
+                                        className="text-primary-600 focus:ring-primary-500"
+                                    />
+                                    <span className="text-gray-700 dark:text-gray-300">Pública</span>
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        name="editVisibility"
+                                        value="private"
+                                        checked={editVisibility === 'private'}
+                                        onChange={(e) => setEditVisibility(e.target.value)}
+                                        className="text-primary-600 focus:ring-primary-500"
+                                    />
+                                    <span className="text-gray-700 dark:text-gray-300">Privada</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </Modal>
+
+                {/* Add Music Modal */}
+                <Modal
+                    isOpen={isAddMusicModalOpen}
+                    onClose={() => setIsAddMusicModalOpen(false)}
+                    title="Adicionar Músicas"
+                >
+                    <div className="space-y-4 h-[60vh] flex flex-col">
+                        <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                            <input
+                                type="text"
+                                placeholder="Buscar na sua biblioteca..."
+                                className="w-full pl-9 pr-4 py-2 bg-gray-100 dark:bg-gray-800 border-none rounded-lg focus:ring-2 focus:ring-primary-500"
+                                value={librarySearch}
+                                onChange={(e) => setLibrarySearch(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto space-y-2 pr-2">
+                            {isLoadingLibrary ? (
+                                <div className="text-center py-8 text-gray-500">Carregando...</div>
+                            ) : filteredLibrary.length === 0 ? (
+                                <div className="text-center py-8 text-gray-500">Nenhuma música encontrada.</div>
+                            ) : (
+                                filteredLibrary.map(music => {
+                                    const isAlreadyInPlaylist = playlistCifras.some(m => m.id === music.id);
+                                    return (
+                                        <div key={music.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-white/5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 transition-colors">
+                                            <div className="min-w-0">
+                                                <h4 className="font-medium text-gray-900 dark:text-white truncate">{music.title}</h4>
+                                                <p className="text-xs text-gray-500 truncate">{music.artist}</p>
+                                            </div>
+                                            <Button
+                                                size="sm"
+                                                variant={isAlreadyInPlaylist ? "ghost" : "secondary"}
+                                                disabled={isAlreadyInPlaylist}
+                                                onClick={() => handleAddToPlaylist(music.id)}
+                                                leftIcon={isAlreadyInPlaylist ? undefined : <Plus className="h-3 w-3" />}
+                                            >
+                                                {isAlreadyInPlaylist ? 'Adicionada' : 'Adicionar'}
+                                            </Button>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </Modal>
             </div>
         </Layout>
     );

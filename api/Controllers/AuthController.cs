@@ -1,3 +1,4 @@
+using ArranjoFacil.API.Data;
 using ArranjoFacil.API.DTOs;
 using ArranjoFacil.API.Models;
 using ArranjoFacil.API.Services;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using System.Linq;
 
 namespace ArranjoFacil.API.Controllers;
 
@@ -15,15 +17,18 @@ public class AuthController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly TokenService _tokenService;
+    private readonly ApplicationDbContext _context;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
-        TokenService tokenService)
+        TokenService tokenService,
+        ApplicationDbContext context)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _tokenService = tokenService;
+        _context = context;
     }
 
     [HttpPost("register")]
@@ -58,9 +63,12 @@ public class AuthController : ControllerBase
             {
                 Id = user.Id,
                 Name = user.Name,
+                Username = user.UserName ?? user.Email!,
                 Email = user.Email,
                 Avatar = user.Avatar,
-                Favorites = new List<string>()
+                Favorites = new List<string>(),
+                Followers = 0,
+                Following = 0
             }
         });
     }
@@ -99,11 +107,85 @@ public class AuthController : ControllerBase
             {
                 Id = user.Id,
                 Name = user.Name,
+                Username = user.UserName ?? user.Email!,
                 Email = user.Email,
                 Avatar = user.Avatar,
-                Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList()
+                Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
+                Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
+                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
             }
         });
+    }
+
+    [HttpPost("google")]
+    public async Task<ActionResult<AuthResponseDto>> GoogleLogin([FromBody] GoogleLoginDto dto)
+    {
+        try
+        {
+            var payload = await Google.Apis.Auth.GoogleJsonWebSignature.ValidateAsync(dto.Token);
+            
+            var user = await _userManager.FindByEmailAsync(payload.Email);
+
+            if (user == null)
+            {
+                user = new ApplicationUser
+                {
+                    UserName = payload.Email,
+                    Email = payload.Email,
+                    Name = payload.Name,
+                    Avatar = payload.Picture,
+                    EmailConfirmed = true
+                };
+
+                var result = await _userManager.CreateAsync(user);
+                if (!result.Succeeded)
+                {
+                    return BadRequest(result.Errors);
+                }
+            }
+            else
+            {
+                // Update avatar if changed
+                if (user.Avatar != payload.Picture)
+                {
+                    user.Avatar = payload.Picture;
+                    await _userManager.UpdateAsync(user);
+                }
+            }
+
+            var token = _tokenService.GenerateToken(user);
+            var refreshToken = _tokenService.GenerateRefreshToken();
+
+            user.RefreshToken = refreshToken;
+            user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+            await _userManager.UpdateAsync(user);
+
+            // Fetch favorites
+            var userWithFavorites = await _userManager.Users
+                .Include(u => u.FavoriteMusics)
+                .FirstOrDefaultAsync(u => u.Id == user.Id);
+
+            return Ok(new AuthResponseDto
+            {
+                Token = token,
+                RefreshToken = refreshToken,
+                User = new UserDto
+                {
+                    Id = user.Id,
+                    Name = user.Name,
+                    Username = user.UserName ?? user.Email!,
+                    Email = user.Email!,
+                    Avatar = user.Avatar,
+                    Favorites = userWithFavorites?.FavoriteMusics.Select(c => c.Id.ToString()).ToList() ?? new List<string>(),
+                    Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
+                    Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest($"Invalid Google Token: {ex.Message}");
+        }
     }
 
     [HttpPost("refresh")]
@@ -120,15 +202,8 @@ public class AuthController : ControllerBase
             return BadRequest("Invalid access token or refresh token");
         }
 
-        var username = principal.Identity?.Name; // This maps to ClaimTypes.Name which we set to user.Name, but Identity uses Name for UserName usually.
-        // Wait, in TokenService we set ClaimTypes.Name to user.Name. But UserManager.FindByNameAsync usually looks up by UserName (which is Email in our case).
-        // Let's check TokenService claims.
-        // new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-        // new Claim(JwtRegisteredClaimNames.Email, user.Email!),
-        // new Claim(ClaimTypes.NameIdentifier, user.Id),
-        // new Claim(ClaimTypes.Name, user.Name)
+        var username = principal.Identity?.Name;
         
-        // We should use Id to find user.
         var userId = principal.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
         var user = await _userManager.FindByIdAsync(userId!);
 
@@ -151,12 +226,12 @@ public class AuthController : ControllerBase
             {
                 Id = user.Id,
                 Name = user.Name,
+                Username = user.UserName ?? user.Email!,
                 Email = user.Email!,
                 Avatar = user.Avatar,
-                // We might need to fetch favorites here if we want to return full user object, but usually refresh just returns tokens.
-                // However, AuthResponseDto includes User.
-                // Let's fetch favorites.
-                Favorites = _userManager.Users.Include(u => u.FavoriteMusics).Where(u => u.Id == user.Id).SelectMany(u => u.FavoriteMusics).Select(m => m.Id.ToString()).ToList()
+                Favorites = _userManager.Users.Include(u => u.FavoriteMusics).Where(u => u.Id == user.Id).SelectMany(u => u.FavoriteMusics).Select(m => m.Id.ToString()).ToList(),
+                Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
+                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
             }
         });
     }
@@ -178,9 +253,12 @@ public class AuthController : ControllerBase
         {
             Id = user.Id,
             Name = user.Name,
+            Username = user.UserName ?? user.Email!,
             Email = user.Email!,
             Avatar = user.Avatar,
-            Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList()
+            Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
+            Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
+            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
         });
     }
 }

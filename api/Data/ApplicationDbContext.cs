@@ -35,9 +35,22 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         // Playlist <-> Music
         builder.Entity<Playlist>()
-        .HasMany(p => p.Musics)
-        .WithMany(c => c.Playlists)
-        .UsingEntity(j => j.ToTable("PlaylistTracks"));
+            .HasMany(p => p.Musics)
+            .WithMany(c => c.Playlists)
+            .UsingEntity(j => j.ToTable("PlaylistTracks"));
+
+        // User -> Playlist (Author)
+        builder.Entity<ApplicationUser>()
+            .HasMany(u => u.Playlists)
+            .WithOne(p => p.Author)
+            .HasForeignKey(p => p.AuthorId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // User <-> Playlist (Favorites)
+        builder.Entity<ApplicationUser>()
+            .HasMany(u => u.FavoritePlaylists)
+            .WithMany(p => p.FavoritedBy)
+            .UsingEntity(j => j.ToTable("UserPlaylistFavorites"));
 
         // User <-> User (Followers)
         builder.Entity<ApplicationUser>()

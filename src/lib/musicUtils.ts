@@ -46,3 +46,20 @@ export function transposeContent(content: string, semitones: number): string {
 export function parseLines(content: string): string[] {
     return content.split('\n');
 }
+
+export function getSemitoneDifference(originalKey: string, targetKey: string): number {
+    let index1 = NOTES.indexOf(originalKey);
+    if (index1 === -1) index1 = NOTES_FLAT.indexOf(originalKey);
+
+    let index2 = NOTES.indexOf(targetKey);
+    if (index2 === -1) index2 = NOTES_FLAT.indexOf(targetKey);
+
+    if (index1 === -1 || index2 === -1) return 0;
+
+    let diff = index2 - index1;
+    // Normalize to -6 to +5 range for cleaner transposition
+    if (diff > 6) diff -= 12;
+    if (diff < -6) diff += 12;
+
+    return diff;
+}

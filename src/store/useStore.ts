@@ -1,15 +1,17 @@
 import { create } from 'zustand';
 import api from '../services/api';
-import type { User, Cifra, Playlist, FeedPost } from '../types';
+import type { User, Cifra, Playlist, FeedPost, SearchResults } from '../types';
 
 interface AppState {
     // User Session
     currentUser: User | null;
     isAuthenticated: boolean;
+    isAuthChecking: boolean;
     isLoading: boolean;
     error: string | null;
 
     login: (token: string, user: User) => void;
+    loginWithGoogle: (token: string) => Promise<void>;
     logout: () => void;
     checkAuth: () => Promise<void>;
 
@@ -20,25 +22,29 @@ interface AppState {
     playlists: Playlist[];
     feed: FeedPost[];
 
+
     // Fetch Actions
     fetchCifras: (params?: any) => Promise<void>;
     fetchCifra: (id: string) => Promise<void>;
     fetchPlaylists: (params?: any) => Promise<void>;
+    fetchPlaylist: (id: string) => Promise<void>;
     fetchFeed: () => Promise<void>;
     fetchUser: (id: string) => Promise<User | null>;
     fetchUsers: (params?: any) => Promise<void>;
 
     // Cifra Actions
-    addCifra: (cifra: Omit<Cifra, 'id' | 'createdAt' | 'updatedAt' | 'likes' | 'favorites'>) => Promise<void>;
+    addCifra: (cifra: Omit<Cifra, 'id' | 'createdAt' | 'updatedAt' | 'likes' | 'favorites'>) => Promise<Cifra>;
     updateCifra: (id: string, data: Partial<Cifra>) => Promise<void>;
     deleteCifra: (id: string) => Promise<void>;
     toggleFavoriteCifra: (cifraId: string) => Promise<void>;
 
     // Playlist Actions
     createPlaylist: (playlist: Omit<Playlist, 'id' | 'createdAt' | 'updatedAt' | 'likes'>) => Promise<void>;
+    updatePlaylist: (id: string, data: Partial<Playlist>) => Promise<void>;
     addToPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
     removeFromPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
     deletePlaylist: (id: string) => Promise<void>;
+    toggleFavoritePlaylist: (playlistId: string) => Promise<void>;
 
     // Feed Actions
     addFeedPost: (post: Omit<FeedPost, 'id' | 'createdAt' | 'likes' | 'comments'>) => Promise<void>;
@@ -48,12 +54,17 @@ interface AppState {
     // User Actions
     updateProfile: (data: Partial<User>) => Promise<void>;
     toggleFollow: (userId: string) => Promise<void>;
+
+    // Search Actions
+    searchResults: SearchResults;
+    searchGlobal: (query: string) => Promise<void>;
 }
 
 export const useStore = create<AppState>((set, get) => ({
     // Initial State
     currentUser: null,
     isAuthenticated: false,
+    isAuthChecking: true,
     isLoading: false,
     error: null,
     users: [],
@@ -61,11 +72,23 @@ export const useStore = create<AppState>((set, get) => ({
     cifras: [],
     playlists: [],
     feed: [],
+    searchResults: { musics: [], playlists: [], users: [] },
 
     // Session Actions
     login: (token, user) => {
         localStorage.setItem('token', token);
         set({ currentUser: user, isAuthenticated: true });
+    },
+    loginWithGoogle: async (token) => {
+        try {
+            const response = await api.post('/auth/google', { token });
+            const { token: jwt, user } = response.data;
+            localStorage.setItem('token', jwt);
+            set({ currentUser: user, isAuthenticated: true });
+        } catch (error) {
+            console.error('Error logging in with Google:', error);
+            throw error;
+        }
     },
     logout: () => {
         localStorage.removeItem('token');
@@ -74,7 +97,7 @@ export const useStore = create<AppState>((set, get) => ({
     checkAuth: async () => {
         const token = localStorage.getItem('token');
         if (!token) {
-            set({ isAuthenticated: false, currentUser: null });
+            set({ isAuthenticated: false, currentUser: null, isAuthChecking: false });
             return;
         }
         try {
@@ -83,6 +106,8 @@ export const useStore = create<AppState>((set, get) => ({
         } catch (error) {
             localStorage.removeItem('token');
             set({ isAuthenticated: false, currentUser: null });
+        } finally {
+            set({ isAuthChecking: false });
         }
     },
 
@@ -99,7 +124,7 @@ export const useStore = create<AppState>((set, get) => ({
         }
     },
     fetchCifra: async (id) => {
-        set({ isLoading: true });
+        set({ isLoading: true, error: null });
         try {
             const response = await api.get(`/musics/${id}`);
             set((state) => {
@@ -109,8 +134,13 @@ export const useStore = create<AppState>((set, get) => ({
                 }
                 return { cifras: [...state.cifras, response.data] };
             });
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error fetching cifra:', error);
+            if (error.response && error.response.status === 403) {
+                set({ error: 'forbidden' });
+            } else {
+                set({ error: 'failed_to_fetch' });
+            }
         } finally {
             set({ isLoading: false });
         }
@@ -119,9 +149,26 @@ export const useStore = create<AppState>((set, get) => ({
         set({ isLoading: true });
         try {
             const response = await api.get('/playlists', { params });
-            set({ playlists: response.data });
+            set({ playlists: Array.isArray(response.data) ? response.data : [] });
         } catch (error) {
             console.error('Error fetching playlists:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+    fetchPlaylist: async (id) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get(`/playlists/${id}`);
+            set((state) => {
+                const exists = state.playlists.find(p => p.id === id);
+                if (exists) {
+                    return { playlists: state.playlists.map(p => p.id === id ? response.data : p) };
+                }
+                return { playlists: [...state.playlists, response.data] };
+            });
+        } catch (error) {
+            console.error('Error fetching playlist:', error);
         } finally {
             set({ isLoading: false });
         }
@@ -170,6 +217,7 @@ export const useStore = create<AppState>((set, get) => ({
         try {
             const response = await api.post('/musics', cifraData);
             set((state) => ({ cifras: [response.data, ...state.cifras] }));
+            return response.data;
         } catch (error) {
             console.error('Error adding cifra:', error);
             throw error;
@@ -230,6 +278,17 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
+    updatePlaylist: async (id, data) => {
+        try {
+            await api.put(`/playlists/${id}`, { ...data, id });
+            set((state) => ({
+                playlists: (state.playlists || []).map(p => p.id === id ? { ...p, ...data } : p)
+            }));
+        } catch (error) {
+            console.error('Error updating playlist:', error);
+            throw error;
+        }
+    },
     addToPlaylist: async (playlistId, cifraId) => {
         try {
             const response = await api.post(`/playlists/${playlistId}/musics/${cifraId}`);
@@ -261,6 +320,36 @@ export const useStore = create<AppState>((set, get) => ({
         } catch (error) {
             console.error('Error deleting playlist:', error);
             throw error;
+        }
+    },
+    toggleFavoritePlaylist: async (playlistId) => {
+        try {
+            const response = await api.post(`/playlists/${playlistId}/favorite`);
+            const { isFavorited, favoritesCount } = response.data;
+
+            set((state) => {
+                const currentUser = state.currentUser;
+                if (!currentUser) return {};
+
+                return {
+                    playlists: state.playlists.map(p => {
+                        if (p.id !== playlistId) return p;
+
+                        const currentFavoritedBy = p.favoritedBy || [];
+                        const newFavoritedBy = isFavorited
+                            ? [...currentFavoritedBy, currentUser]
+                            : currentFavoritedBy.filter(u => u.id !== currentUser.id);
+
+                        return {
+                            ...p,
+                            favorites: favoritesCount,
+                            favoritedBy: newFavoritedBy
+                        };
+                    })
+                };
+            });
+        } catch (error) {
+            console.error('Error toggling favorite playlist:', error);
         }
     },
 
@@ -296,6 +385,8 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
+
+    // User Actions
     updateProfile: async (data) => {
         try {
             const currentUser = get().currentUser;
@@ -331,6 +422,19 @@ export const useStore = create<AppState>((set, get) => ({
         } catch (error) {
             console.error('Error toggling follow:', error);
             throw error;
+        }
+    },
+
+    // Search Actions
+    searchGlobal: async (query) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get('/search', { params: { q: query } });
+            set({ searchResults: response.data });
+        } catch (error) {
+            console.error('Error searching:', error);
+        } finally {
+            set({ isLoading: false });
         }
     },
 }));

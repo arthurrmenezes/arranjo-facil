@@ -1,9 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Pause, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, Play, Pause } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Button } from '../components/ui/Button';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
+import { transposeChord, getSemitoneDifference } from '../lib/musicUtils';
+
+const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export const PerformanceMode = () => {
     const { id } = useParams<{ id: string }>();
@@ -17,6 +20,16 @@ export const PerformanceMode = () => {
     const [isPlaying, setIsPlaying] = useState(false);
     const [scrollSpeed, setScrollSpeed] = useState(1); // 1-10
     const [showControls, setShowControls] = useState(true);
+    const [showKeySelector, setShowKeySelector] = useState(false);
+
+    const handleKeySelect = (targetKey: string) => {
+        if (!cifra) return;
+        const diff = getSemitoneDifference(cifra.originalKey, targetKey);
+        setTranspose(diff);
+        setShowKeySelector(false);
+    };
+
+    const currentKey = cifra ? transposeChord(cifra.originalKey, transpose) : '';
 
     const scrollInterval = useRef<number | null>(null);
 
@@ -74,16 +87,43 @@ export const PerformanceMode = () => {
 
                 <div className="flex items-center gap-4">
                     {/* Transpose */}
-                    <div className="hidden md:flex items-center gap-2 bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
-                        <button onClick={() => setTranspose(t => t - 1)} className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded">
-                            <Minus className="h-4 w-4" />
+                    {/* Transpose */}
+                    <div className="relative">
+                        <button
+                            onClick={() => setShowKeySelector(!showKeySelector)}
+                            className="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 rounded-lg px-3 py-2 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                        >
+                            <span className="text-sm font-medium text-gray-500 dark:text-gray-400">Tom:</span>
+                            <span className="font-bold text-primary-600 min-w-[1.5rem] text-center">
+                                {currentKey}
+                            </span>
                         </button>
-                        <span className="font-bold w-8 text-center text-primary-600">
-                            {transpose > 0 ? `+${transpose}` : transpose}
-                        </span>
-                        <button onClick={() => setTranspose(t => t + 1)} className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded">
-                            <Plus className="h-4 w-4" />
-                        </button>
+
+                        {showKeySelector && (
+                            <>
+                                <div
+                                    className="fixed inset-0 z-10"
+                                    onClick={() => setShowKeySelector(false)}
+                                />
+                                <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-card rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
+                                    {KEYS.map(key => (
+                                        <button
+                                            key={key}
+                                            onClick={() => handleKeySelect(key)}
+                                            className={`
+                                                p-2 rounded-lg text-sm font-medium transition-colors
+                                                ${key === currentKey
+                                                    ? 'bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400'
+                                                    : 'hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300'
+                                                }
+                                            `}
+                                        >
+                                            {key}
+                                        </button>
+                                    ))}
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {/* Font Size */}

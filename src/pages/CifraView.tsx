@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Heart, Share2, Edit, Play, Minus, Plus } from 'lucide-react';
+import { Heart, Share2, Edit, Play, Minus, Plus, ListMusic, Lock } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
 import { Button } from '../components/ui/Button';
@@ -8,15 +8,21 @@ import { Badge } from '../components/ui/Badge';
 import { Avatar } from '../components/ui/Avatar';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
 import { useToast } from '../components/ui/Toast';
+import { NOTES, transposeChord, getSemitoneDifference } from '../lib/musicUtils';
+import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal';
+
+const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export const CifraView = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { cifras, users, currentUser, toggleFavoriteCifra, fetchCifra } = useStore();
+    const { cifras, users, currentUser, toggleFavoriteCifra, fetchCifra, error } = useStore();
     const { toast } = useToast();
 
     const [transpose, setTranspose] = useState(0);
     const [fontSize, setFontSize] = useState(16);
+    const [showKeySelector, setShowKeySelector] = useState(false);
+    const [showPlaylistModal, setShowPlaylistModal] = useState(false);
 
     useEffect(() => {
         if (id) {
@@ -24,8 +30,27 @@ export const CifraView = () => {
         }
     }, [fetchCifra, id]);
 
+    if (error === 'forbidden') {
+        return (
+            <Layout>
+                <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
+                    <div className="bg-gray-100 dark:bg-white/5 p-4 rounded-full mb-4">
+                        <Lock className="h-8 w-8 text-gray-500 dark:text-gray-400" />
+                    </div>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Cifra Privada</h1>
+                    <p className="text-gray-500 dark:text-gray-400 max-w-md">
+                        Esta cifra é privada e só pode ser visualizada pelo seu autor.
+                    </p>
+                    <Button variant="secondary" className="mt-6" onClick={() => navigate('/cifras')}>
+                        Voltar para Cifras
+                    </Button>
+                </div>
+            </Layout>
+        );
+    }
+
     const cifra = cifras.find(c => c.id === id);
-    const author = users.find(u => u.id === cifra?.authorId);
+    const author = cifra?.author || users.find(u => u.id === cifra?.authorId);
 
     if (!cifra) {
         return (
@@ -44,54 +69,84 @@ export const CifraView = () => {
         setTranspose(prev => prev + amount);
     };
 
+    const handleKeySelect = (targetKey: string) => {
+        const diff = getSemitoneDifference(cifra.originalKey, targetKey);
+        setTranspose(diff);
+        setShowKeySelector(false);
+    };
+
+    const currentKey = transposeChord(cifra.originalKey, transpose);
+
     const handleShare = () => {
         navigator.clipboard.writeText(window.location.href);
         toast('Link copiado para a área de transferência!', 'success');
     };
 
+    const isFavorited = currentUser?.favorites?.includes(cifra.id);
+
     return (
         <Layout>
             <div className="max-w-4xl mx-auto space-y-6">
                 {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between gap-4 border-b border-gray-100 dark:border-dark-border pb-6">
-                    <div>
+                <div className="flex flex-col md:flex-row justify-between gap-4 border-b border-gray-100 dark:border-dark-border pb-4">
+                    <div className="flex-1">
                         <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-1">{cifra.title}</h1>
                         <p className="text-xl text-primary-600 font-medium mb-3">{cifra.artist}</p>
 
-                        <div className="flex items-center gap-4 text-sm text-gray-500">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-500">
                             <div className="flex items-center gap-2">
                                 <Avatar src={author?.avatar} size="sm" />
-                                <span>Enviado por <span className="font-medium text-gray-900 dark:text-gray-300">{author?.name || 'Desconhecido'}</span></span>
+                                <span>
+                                    Enviado por{' '}
+                                    <Link
+                                        to={`/users/${cifra.authorId}`}
+                                        className="font-medium text-gray-900 dark:text-gray-300 hover:underline hover:text-primary-600 dark:hover:text-primary-400"
+                                    >
+                                        {author?.name || 'Desconhecido'}
+                                    </Link>
+                                </span>
                             </div>
                             <span>•</span>
                             <span>Tom: <strong className="text-gray-900 dark:text-gray-300">{cifra.originalKey}</strong></span>
+                            <span>•</span>
+                            <span>Afinação: <strong className="text-gray-900 dark:text-gray-300">{cifra.tuning || 'E A D G B E'}</strong></span>
+
+                            <div className="w-full h-1" />
+                            <span>{cifra.views || 0} visualizações</span>
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2 items-start">
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            leftIcon={<Heart className={cifra.favorites > 0 ? "fill-red-500 text-red-500" : ""} />}
-                            onClick={() => toggleFavoriteCifra(cifra.id)}
-                        >
-                            {cifra.favorites}
-                        </Button>
-                        <Button variant="secondary" size="sm" leftIcon={<Share2 className="h-4 w-4" />} onClick={handleShare}>
-                            Compartilhar
-                        </Button>
-                        {isOwner && (
-                            <Link to={`/cifras/${cifra.id}/edit`}>
-                                <Button variant="secondary" size="sm" leftIcon={<Edit className="h-4 w-4" />}>
-                                    Editar
+                    <div className="flex flex-col items-end gap-3">
+                        <div className="flex flex-wrap gap-2 justify-end">
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                leftIcon={<Heart className={isFavorited ? "fill-red-500 text-red-500" : ""} />}
+                                onClick={() => toggleFavoriteCifra(cifra.id)}
+                            >
+                                {cifra.favorites}
+                            </Button>
+                            <Button variant="secondary" size="sm" leftIcon={<Share2 className="h-4 w-4" />} onClick={handleShare}>
+                                Compartilhar
+                            </Button>
+                            <Button variant="secondary" size="sm" leftIcon={<ListMusic className="h-4 w-4" />} onClick={() => setShowPlaylistModal(true)}>
+                                Salvar em Playlist
+                            </Button>
+                        </div>
+                        <div className="flex flex-wrap gap-2 justify-end">
+                            {isOwner && (
+                                <Link to={`/cifras/${cifra.id}/edit`}>
+                                    <Button variant="secondary" size="sm" leftIcon={<Edit className="h-4 w-4" />}>
+                                        Editar
+                                    </Button>
+                                </Link>
+                            )}
+                            <Link to={`/play/${cifra.id}`}>
+                                <Button size="sm" leftIcon={<Play className="h-4 w-4" />}>
+                                    Tocar
                                 </Button>
                             </Link>
-                        )}
-                        <Link to={`/play/${cifra.id}`}>
-                            <Button leftIcon={<Play className="h-4 w-4" />}>
-                                Tocar
-                            </Button>
-                        </Link>
+                        </div>
                     </div>
                 </div>
 
@@ -99,24 +154,41 @@ export const CifraView = () => {
                 <div className="bg-gray-50 dark:bg-white/5 p-4 rounded-xl flex flex-wrap gap-6 items-center justify-between sticky top-20 z-10 backdrop-blur-sm bg-opacity-90 border border-gray-100 dark:border-dark-border shadow-sm">
                     <div className="flex items-center gap-4">
                         <span className="text-sm font-medium text-gray-500 uppercase tracking-wider">Tom</span>
-                        <div className="flex items-center gap-2 bg-white dark:bg-dark-surface rounded-lg p-1 border border-gray-200 dark:border-gray-700">
+                        <div className="relative">
                             <button
-                                onClick={() => handleTranspose(-1)}
-                                className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-                                title="-1 Semitom"
+                                onClick={() => setShowKeySelector(!showKeySelector)}
+                                className="flex items-center gap-2 bg-white dark:bg-dark-surface rounded-lg px-3 py-1.5 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
                             >
-                                <Minus className="h-4 w-4" />
+                                <span className="font-bold text-primary-600 min-w-[1.5rem] text-center">
+                                    {currentKey}
+                                </span>
                             </button>
-                            <span className="w-8 text-center font-bold text-primary-600">
-                                {transpose > 0 ? `+${transpose}` : transpose}
-                            </span>
-                            <button
-                                onClick={() => handleTranspose(1)}
-                                className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-                                title="+1 Semitom"
-                            >
-                                <Plus className="h-4 w-4" />
-                            </button>
+
+                            {showKeySelector && (
+                                <>
+                                    <div
+                                        className="fixed inset-0 z-10"
+                                        onClick={() => setShowKeySelector(false)}
+                                    />
+                                    <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-card rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
+                                        {KEYS.map(key => (
+                                            <button
+                                                key={key}
+                                                onClick={() => handleKeySelect(key)}
+                                                className={`
+                                                    p-2 rounded-lg text-sm font-medium transition-colors
+                                                    ${key === currentKey
+                                                        ? 'bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400'
+                                                        : 'hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300'
+                                                    }
+                                                `}
+                                            >
+                                                {key}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
 
@@ -155,6 +227,13 @@ export const CifraView = () => {
                     ))}
                 </div>
             </div>
-        </Layout>
+
+
+            <AddToPlaylistModal
+                isOpen={showPlaylistModal}
+                onClose={() => setShowPlaylistModal(false)}
+                cifraId={cifra.id}
+            />
+        </Layout >
     );
 };

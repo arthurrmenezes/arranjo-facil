@@ -42,6 +42,8 @@ public class UserDto
     public string? Avatar { get; set; }
     public List<string> Favorites { get; set; } = new();
     public int Followers { get; set; }
+    public int Following { get; set; }
+    public bool IsFollowing { get; set; }
 }
 
 public class RefreshTokenDto

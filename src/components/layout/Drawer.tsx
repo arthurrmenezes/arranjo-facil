@@ -69,18 +69,18 @@ export const Drawer = ({ isOpen, onClose }: MobileDrawerProps) => {
                             <Search className="h-5 w-5" /> Buscar
                         </Link>
                         <Link
-                            to="/playlists"
-                            className="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg dark:text-gray-300 dark:hover:bg-white/5"
-                            onClick={onClose}
-                        >
-                            <ListMusic className="h-5 w-5" /> Playlists
-                        </Link>
-                        <Link
                             to="/cifras"
                             className="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg dark:text-gray-300 dark:hover:bg-white/5"
                             onClick={onClose}
                         >
                             <FileText className="h-5 w-5" /> Cifras
+                        </Link>
+                        <Link
+                            to="/playlists"
+                            className="flex items-center gap-3 px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-lg dark:text-gray-300 dark:hover:bg-white/5"
+                            onClick={onClose}
+                        >
+                            <ListMusic className="h-5 w-5" /> Playlists
                         </Link>
 
                         <div className="my-4 border-t border-gray-100 dark:border-dark-border" />

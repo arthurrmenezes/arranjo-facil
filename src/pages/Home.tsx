@@ -17,9 +17,9 @@ export const Home = () => {
         fetchUsers({ limit: 5, sort: 'followers' });
     }, [fetchCifras, fetchPlaylists, fetchUsers]);
 
-    const topCifras = cifras.slice(0, 5);
-    const topPlaylists = playlists.slice(0, 5);
-    const topProfiles = topUsers.slice(0, 5);
+    const topCifras = cifras?.slice(0, 5) || [];
+    const topPlaylists = playlists?.slice(0, 5) || [];
+    const topProfiles = topUsers?.slice(0, 5) || [];
 
     return (
         <Layout>
@@ -54,15 +54,15 @@ export const Home = () => {
                             <div className="space-y-4">
                                 {topCifras.map((cifra, index) => (
                                     <Link key={cifra.id} to={`/cifras/${cifra.id}`} className="block group">
-                                        <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-primary-200 dark:hover:border-primary-800 hover:-translate-y-0.5">
+                                        <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-primary-200 dark:hover:border-primary-800 hover:-translate-y-0.5 h-24">
                                             <span className={`text-2xl font-bold w-8 text-center ${index < 3 ? 'text-primary-500' : 'text-gray-300 dark:text-gray-600'}`}>
                                                 {index + 1}
                                             </span>
-                                            <div className="flex-1 min-w-0">
-                                                <h4 className="font-bold text-gray-900 dark:text-white truncate group-hover:text-primary-600 transition-colors">{cifra.title}</h4>
-                                                <p className="text-sm text-gray-500 dark:text-gray-400 truncate">{cifra.artist}</p>
+                                            <div className="flex-1 min-w-0 flex flex-col justify-center">
+                                                <h4 className="font-bold text-gray-900 dark:text-white truncate group-hover:text-primary-600 transition-colors">{cifra.title} - {cifra.artist}</h4>
+                                                <p className="text-sm text-gray-500 dark:text-gray-400 truncate">por {cifra.author?.name || 'Desconhecido'}</p>
                                             </div>
-                                            <Badge variant="secondary" className="text-xs font-mono">
+                                            <Badge variant="secondary" className="text-xs font-mono shrink-0">
                                                 Tom: {cifra.originalKey}
                                             </Badge>
                                         </div>
@@ -85,16 +85,16 @@ export const Home = () => {
                             <div className="space-y-4">
                                 {topPlaylists.map((playlist, index) => (
                                     <Link key={playlist.id} to={`/playlists/${playlist.id}`} className="block group">
-                                        <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-secondary-200 dark:hover:border-secondary-800 hover:-translate-y-0.5">
+                                        <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-secondary-200 dark:hover:border-secondary-800 hover:-translate-y-0.5 h-24">
                                             <span className={`text-2xl font-bold w-8 text-center ${index < 3 ? 'text-secondary-500' : 'text-gray-300 dark:text-gray-600'}`}>
                                                 {index + 1}
                                             </span>
-                                            <div className="flex-1 min-w-0">
+                                            <div className="flex-1 min-w-0 flex flex-col justify-center">
                                                 <h4 className="font-bold text-gray-900 dark:text-white truncate group-hover:text-secondary-600 transition-colors">{playlist.title}</h4>
                                                 <div className="flex items-center gap-2 text-xs text-gray-500">
-                                                    <span className="truncate max-w-[100px]">por {playlist.author?.name}</span>
-                                                    <span>•</span>
-                                                    <span>{playlist.musics?.length || 0} músicas</span>
+                                                    <span className="truncate">por {playlist.author?.name}</span>
+                                                    <span className="shrink-0">•</span>
+                                                    <span className="shrink-0">{playlist.musics?.length || 0} músicas</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -115,16 +115,16 @@ export const Home = () => {
                             <div className="space-y-4">
                                 {topProfiles.map((user, index) => (
                                     <Link key={user.id} to={`/users/${user.id}`} className="block group">
-                                        <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-accent-200 dark:hover:border-accent-800 hover:-translate-y-0.5">
+                                        <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-accent-200 dark:hover:border-accent-800 hover:-translate-y-0.5 h-24">
                                             <span className={`text-2xl font-bold w-8 text-center ${index < 3 ? 'text-accent-500' : 'text-gray-300 dark:text-gray-600'}`}>
                                                 {index + 1}
                                             </span>
-                                            <Avatar src={user.avatar} alt={user.name} size="md" className="ring-2 ring-offset-2 ring-transparent group-hover:ring-accent-500 transition-all" />
-                                            <div className="flex-1 min-w-0">
+                                            <Avatar src={user.avatar} alt={user.name} size="md" className="ring-2 ring-offset-2 ring-transparent group-hover:ring-accent-500 transition-all shrink-0" />
+                                            <div className="flex-1 min-w-0 flex flex-col justify-center">
                                                 <h4 className="font-bold text-gray-900 dark:text-white truncate group-hover:text-accent-600 transition-colors">{user.name}</h4>
                                                 <p className="text-xs text-gray-500 dark:text-gray-400 truncate">@{user.username || 'user'}</p>
                                             </div>
-                                            <div className="text-xs font-medium bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded-full text-gray-600 dark:text-gray-300">
+                                            <div className="text-xs font-medium bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded-full text-gray-600 dark:text-gray-300 shrink-0">
                                                 {user.followers} seguidores
                                             </div>
                                         </div>

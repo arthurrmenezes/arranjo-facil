@@ -14,6 +14,7 @@ public class ApplicationUser : IdentityUser
     // Navigation properties
     public virtual ICollection<Music> Musics { get; set; } = new List<Music>();
     public virtual ICollection<Playlist> Playlists { get; set; } = new List<Playlist>();
+    public virtual ICollection<Playlist> FavoritePlaylists { get; set; } = new List<Playlist>();
     public virtual ICollection<Music> FavoriteMusics { get; set; } = new List<Music>();
     public virtual ICollection<ApplicationUser> Following { get; set; } = new List<ApplicationUser>();
     public virtual ICollection<ApplicationUser> Followers { get; set; } = new List<ApplicationUser>();

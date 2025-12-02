@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Plus, Heart, Music } from 'lucide-react';
+import { Search, Plus, Heart, Music, Eye } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
@@ -9,14 +9,16 @@ import { Badge } from '../components/ui/Badge';
 import { Layout } from '../components/layout/Layout';
 
 type SortOption = 'newest' | 'oldest' | 'a-z' | 'z-a' | 'popular';
-type FilterOption = 'all' | 'mine' | 'favorites';
+type FilterOption = 'library' | 'mine' | 'favorites';
+
+import { formatCount } from '../lib/utils';
 
 export const CifraIndex = () => {
     const { fetchCifras, cifras, isAuthenticated } = useStore();
     const [search, setSearch] = useState('');
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [sortBy, setSortBy] = useState<SortOption>('newest');
-    const [filterBy, setFilterBy] = useState<FilterOption>('all');
+    const [filterBy, setFilterBy] = useState<FilterOption>('library');
 
     // Fetch data when filters change
     useEffect(() => {
@@ -48,7 +50,7 @@ export const CifraIndex = () => {
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Cifras</h1>
-                        <p className="text-gray-500 dark:text-gray-400">Explore o repertório da comunidade</p>
+                        <p className="text-gray-500 dark:text-gray-400">Explore o seu repertório</p>
                     </div>
 
                     {isAuthenticated && (
@@ -79,7 +81,8 @@ export const CifraIndex = () => {
                             >
                                 <option value="newest">Mais recentes</option>
                                 <option value="oldest">Mais antigas</option>
-                                <option value="popular">Populares</option>
+                                <option value="popular">Popularidade</option>
+                                <option value="favorites">Mais Curtidas</option>
                                 <option value="a-z">A-Z</option>
                                 <option value="z-a">Z-A</option>
                             </select>
@@ -112,13 +115,13 @@ export const CifraIndex = () => {
                         {isAuthenticated && (
                             <div className="flex bg-gray-100 dark:bg-gray-800 p-1 rounded-lg shrink-0">
                                 <button
-                                    onClick={() => setFilterBy('all')}
-                                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${filterBy === 'all'
+                                    onClick={() => setFilterBy('library')}
+                                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-all ${filterBy === 'library'
                                         ? 'bg-white dark:bg-dark-surface text-gray-900 dark:text-white shadow-sm'
                                         : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
                                         }`}
                                 >
-                                    Geral
+                                    Biblioteca
                                 </button>
                                 <button
                                     onClick={() => setFilterBy('mine')}
@@ -163,31 +166,41 @@ export const CifraIndex = () => {
                         {filteredCifras.map((cifra) => (
                             <Link key={cifra.id} to={`/cifras/${cifra.id}`}>
                                 <Card hoverable className="h-full flex flex-col">
-                                    <CardContent className="flex-1">
-                                        <div className="flex justify-between items-start mb-2">
-                                            <div>
-                                                <h3 className="font-semibold text-gray-900 dark:text-white line-clamp-1">
+                                    <CardContent className="flex-1 p-4">
+                                        <div className="flex flex-col gap-2">
+                                            {/* Row 1: Title and Views */}
+                                            <div className="flex justify-between items-start">
+                                                <h3 className="font-semibold text-gray-900 dark:text-white line-clamp-1 text-lg flex-1 mr-2">
                                                     {cifra.title}
                                                 </h3>
-                                                <p className="text-sm text-gray-500 dark:text-gray-400">
+                                                <div className="flex items-center text-xs text-gray-400 gap-1 shrink-0">
+                                                    <Eye className="h-4 w-4" />
+                                                    {formatCount(cifra.views || 0)}
+                                                </div>
+                                            </div>
+
+                                            {/* Row 2: Artist and Favorites */}
+                                            <div className="flex justify-between items-center">
+                                                <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-1">
                                                     {cifra.artist}
                                                 </p>
+                                                <div className="flex items-center text-xs text-gray-400 gap-1 shrink-0">
+                                                    <Heart className="h-4 w-4 text-red-500 fill-current" />
+                                                    {formatCount(cifra.favorites)}
+                                                </div>
                                             </div>
-                                            <div className="flex items-center text-xs text-gray-400 gap-1">
-                                                <Heart className="h-3 w-3 fill-current" />
-                                                {cifra.likes}
-                                            </div>
-                                        </div>
 
-                                        <div className="flex flex-wrap gap-2 mt-4">
-                                            {cifra.tags.slice(0, 3).map(tag => (
-                                                <Badge key={tag} variant="secondary">
-                                                    {tag}
-                                                </Badge>
-                                            ))}
-                                            {cifra.tags.length > 3 && (
-                                                <Badge variant="outline">+{cifra.tags.length - 3}</Badge>
-                                            )}
+                                            {/* Row 3: Tags */}
+                                            <div className="flex flex-wrap gap-2 mt-2">
+                                                {cifra.tags.slice(0, 3).map(tag => (
+                                                    <Badge key={tag} variant="secondary" className="text-xs">
+                                                        {tag}
+                                                    </Badge>
+                                                ))}
+                                                {cifra.tags.length > 3 && (
+                                                    <Badge variant="outline" className="text-xs">+{cifra.tags.length - 3}</Badge>
+                                                )}
+                                            </div>
                                         </div>
                                     </CardContent>
                                 </Card>

@@ -16,7 +16,7 @@ export const Layout = ({ children }: LayoutProps) => {
                 </main>
                 <footer className="bg-white border-t border-gray-100 dark:bg-dark-surface dark:border-dark-border py-8 mt-auto">
                     <div className="container mx-auto px-4 text-center text-gray-500 dark:text-gray-400 text-sm">
-                        © 2024 Arranjo Fácil. Todos os direitos reservados.
+                        © {new Date().getFullYear()} Arranjo Fácil. Todos os direitos reservados.
                     </div>
                 </footer>
             </div>

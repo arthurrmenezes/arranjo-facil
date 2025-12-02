@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Save, ArrowLeft } from 'lucide-react';
+import { Save, ArrowLeft, Trash2 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
 import { Button } from '../components/ui/Button';
@@ -8,10 +8,32 @@ import { Input } from '../components/ui/Input';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
 import { useToast } from '../components/ui/Toast';
 
+const CATEGORIES = [
+    'Sertanejo',
+    'Gospel',
+    'MPB',
+    'Rock',
+    'Pop',
+    'Pagode',
+    'Samba',
+    'Forró',
+    'Outros'
+];
+
+const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+const TUNINGS = [
+    'E A D G B E',
+    'Eb Ab Db Gb Bb Eb',
+    'D G C F A D',
+    'Db Gb Cb Fb Ab Db',
+    'C F Bb Eb G C'
+];
+
 export const CifraEditor = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { cifras, addCifra, updateCifra, currentUser, fetchCifra } = useStore();
+    const { cifras, addCifra, updateCifra, currentUser, fetchCifra, deleteCifra } = useStore();
     const { toast } = useToast();
 
     const isEditing = !!id;
@@ -20,10 +42,15 @@ export const CifraEditor = () => {
     const [title, setTitle] = useState('');
     const [artist, setArtist] = useState('');
     const [originalKey, setOriginalKey] = useState('C');
+    const [tuning, setTuning] = useState('E A D G B E');
     const [content, setContent] = useState('');
+    const [category, setCategory] = useState('Outros');
+    const [visibility, setVisibility] = useState<'public' | 'private'>('public');
     const [tags, setTags] = useState('');
     const [isPreview, setIsPreview] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [showDeleteModal, setShowDeleteModal] = useState(false);
+    const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
     useEffect(() => {
         if (isEditing && id) {
@@ -36,14 +63,23 @@ export const CifraEditor = () => {
             setTitle(existingCifra.title);
             setArtist(existingCifra.artist);
             setOriginalKey(existingCifra.originalKey);
+            setTuning(existingCifra.tuning || 'E A D G B E');
             setContent(existingCifra.content);
+            setCategory(existingCifra.category || 'Outros');
+            setVisibility(existingCifra.visibility || 'public');
             setTags(existingCifra.tags.join(', '));
         }
     }, [isEditing, existingCifra]);
 
     const handleSave = async () => {
-        if (!title || !artist || !content) {
-            toast('Preencha os campos obrigatórios', 'error');
+        const newErrors: { [key: string]: string } = {};
+        if (!title.trim()) newErrors.title = 'O título é obrigatório';
+        if (!artist.trim()) newErrors.artist = 'O artista é obrigatório';
+        if (!content.trim()) newErrors.content = 'O conteúdo da cifra é obrigatório';
+
+        if (Object.keys(newErrors).length > 0) {
+            setErrors(newErrors);
+            toast('Preencha os campos obrigatórios destacados', 'error');
             return;
         }
 
@@ -58,11 +94,13 @@ export const CifraEditor = () => {
                 title,
                 artist,
                 originalKey,
+                tuning,
                 content,
                 tags: tags.split(',').map(t => t.trim()).filter(Boolean),
                 authorId: currentUser.id,
-                visibility: 'public' as const,
-                category: 'Outros',
+                visibility,
+                category,
+                views: 0,
             };
 
             if (isEditing && id) {
@@ -70,14 +108,25 @@ export const CifraEditor = () => {
                 toast('Cifra atualizada com sucesso!', 'success');
                 navigate(`/cifras/${id}`);
             } else {
-                await addCifra(cifraData);
+                const newCifra = await addCifra(cifraData);
                 toast('Cifra criada com sucesso!', 'success');
-                navigate('/cifras');
+                navigate(`/cifras/${newCifra.id}`);
             }
         } catch (error) {
             toast('Erro ao salvar cifra', 'error');
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const handleDelete = async () => {
+        if (!id) return;
+        try {
+            await deleteCifra(id);
+            toast('Cifra excluída com sucesso!', 'success');
+            navigate('/cifras');
+        } catch (error) {
+            toast('Erro ao excluir cifra.', 'error');
         }
     };
 
@@ -94,6 +143,16 @@ export const CifraEditor = () => {
                         </h1>
                     </div>
                     <div className="flex gap-2">
+                        {isEditing && (
+                            <Button
+                                variant="secondary"
+                                className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                leftIcon={<Trash2 className="h-4 w-4" />}
+                                onClick={() => setShowDeleteModal(true)}
+                            >
+                                Excluir
+                            </Button>
+                        )}
                         <Button
                             variant="secondary"
                             onClick={() => setIsPreview(!isPreview)}
@@ -114,30 +173,92 @@ export const CifraEditor = () => {
                             <Input
                                 label="Título"
                                 value={title}
-                                onChange={(e) => setTitle(e.target.value)}
+                                onChange={(e) => {
+                                    setTitle(e.target.value);
+                                    if (errors.title) setErrors({ ...errors, title: '' });
+                                }}
                                 placeholder="Nome da música"
+                                error={errors.title}
                             />
                             <Input
                                 label="Artista"
                                 value={artist}
-                                onChange={(e) => setArtist(e.target.value)}
+                                onChange={(e) => {
+                                    setArtist(e.target.value);
+                                    if (errors.artist) setErrors({ ...errors, artist: '' });
+                                }}
                                 placeholder="Nome do artista"
+                                error={errors.artist}
                             />
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
-                            <Input
-                                label="Tom Original"
-                                value={originalKey}
-                                onChange={(e) => setOriginalKey(e.target.value)}
-                                placeholder="Ex: C, F#m"
-                            />
-                            <Input
-                                label="Tags (separadas por vírgula)"
-                                value={tags}
-                                onChange={(e) => setTags(e.target.value)}
-                                placeholder="Rock, Pop, MPB"
-                            />
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                                    Tom Original
+                                </label>
+                                <select
+                                    value={originalKey}
+                                    onChange={(e) => setOriginalKey(e.target.value)}
+                                    className="flex h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-surface dark:border-dark-border dark:text-white dark:focus:ring-primary-400 transition-all duration-200"
+                                >
+                                    {KEYS.map((key) => (
+                                        <option key={key} value={key}>
+                                            {key}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                                    Afinação
+                                </label>
+                                <select
+                                    value={tuning}
+                                    onChange={(e) => setTuning(e.target.value)}
+                                    className="flex h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-surface dark:border-dark-border dark:text-white dark:focus:ring-primary-400 transition-all duration-200"
+                                >
+                                    {TUNINGS.map((t) => (
+                                        <option key={t} value={t}>
+                                            {t}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                                    Categoria
+                                </label>
+                                <select
+                                    value={category}
+                                    onChange={(e) => setCategory(e.target.value)}
+                                    className="flex h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-surface dark:border-dark-border dark:text-white dark:focus:ring-primary-400 transition-all duration-200"
+                                >
+                                    {CATEGORIES.map((cat) => (
+                                        <option key={cat} value={cat}>
+                                            {cat}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                                <label className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                                    Visibilidade
+                                </label>
+                                <select
+                                    value={visibility}
+                                    onChange={(e) => setVisibility(e.target.value as 'public' | 'private')}
+                                    className="flex h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-surface dark:border-dark-border dark:text-white dark:focus:ring-primary-400 transition-all duration-200"
+                                >
+                                    <option value="public">Pública</option>
+                                    <option value="private">Privada</option>
+                                </select>
+                            </div>
                         </div>
 
                         <div className="flex-1 flex flex-col">
@@ -145,11 +266,18 @@ export const CifraEditor = () => {
                                 Conteúdo (Use [Acorde] antes da sílaba)
                             </label>
                             <textarea
-                                className="flex-1 w-full p-4 font-mono text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none dark:bg-dark-surface dark:border-dark-border dark:text-white"
+                                className={`flex-1 w-full p-4 font-mono text-sm bg-white border rounded-lg focus:outline-none focus:ring-2 resize-none dark:bg-dark-surface dark:text-white ${errors.content
+                                    ? 'border-red-500 focus:ring-red-500'
+                                    : 'border-gray-300 focus:ring-primary-500 dark:border-dark-border'
+                                    }`}
                                 value={content}
-                                onChange={(e) => setContent(e.target.value)}
+                                onChange={(e) => {
+                                    setContent(e.target.value);
+                                    if (errors.content) setErrors({ ...errors, content: '' });
+                                }}
                                 placeholder="[C]When the night has come..."
                             />
+                            {errors.content && <p className="text-sm text-red-500 mt-1">{errors.content}</p>}
                         </div>
                     </div>
 
@@ -166,6 +294,29 @@ export const CifraEditor = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Delete Confirmation Modal */}
+            {showDeleteModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+                    <div className="bg-white dark:bg-dark-card rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+                        <h3 className="text-xl font-bold text-gray-900 dark:text-white">Excluir Cifra?</h3>
+                        <p className="text-gray-500 dark:text-gray-400">
+                            Tem certeza que deseja excluir esta cifra? Esta ação não pode ser desfeita.
+                        </p>
+                        <div className="flex justify-end gap-3">
+                            <Button variant="ghost" onClick={() => setShowDeleteModal(false)}>
+                                Cancelar
+                            </Button>
+                            <Button
+                                className="bg-red-600 hover:bg-red-700 text-white"
+                                onClick={handleDelete}
+                            >
+                                Excluir
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </Layout>
     );
 };

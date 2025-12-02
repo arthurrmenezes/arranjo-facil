@@ -12,6 +12,7 @@ export interface User {
     role: UserRole;
     favorites: string[]; // Array of Cifra IDs
     createdAt: string;
+    isFollowing?: boolean;
 }
 
 export type CifraVisibility = 'public' | 'private';
@@ -21,13 +22,16 @@ export interface Cifra {
     title: string;
     artist: string;
     authorId: string;
+    author?: User;
     visibility: CifraVisibility;
     originalKey: string;
+    tuning: string;
     category: string;
     content: string; // The raw chord content
     tags: string[];
     likes: number;
     favorites: number;
+    views: number;
     createdAt: string;
     updatedAt: string;
 }
@@ -42,6 +46,8 @@ export interface Playlist {
     musics: Cifra[]; // Array of Cifra objects
     visibility: CifraVisibility;
     likes: number;
+    favorites: number;
+    favoritedBy?: User[];
     createdAt: string;
     updatedAt: string;
 }
@@ -64,4 +70,10 @@ export interface Comment {
     authorId: string;
     content: string;
     createdAt: string;
+}
+
+export interface SearchResults {
+    musics: Cifra[];
+    playlists: Playlist[];
+    users: User[];
 }

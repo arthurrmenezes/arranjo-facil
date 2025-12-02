@@ -45,7 +45,8 @@ public class UsersController : ControllerBase
                 Username = u.UserName!,
                 Email = u.Email!,
                 Avatar = u.Avatar,
-                Followers = u.Followers.Count
+                Followers = u.Followers.Count,
+                Following = u.Following.Count
             })
             .ToListAsync();
 
@@ -65,6 +66,21 @@ public class UsersController : ControllerBase
             return NotFound();
         }
 
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var isFollowing = false;
+
+        if (currentUserId != null)
+        {
+            var currentUser = await _userManager.Users
+                .Include(u => u.Following)
+                .FirstOrDefaultAsync(u => u.Id == currentUserId);
+            
+            if (currentUser != null)
+            {
+                isFollowing = currentUser.Following.Any(u => u.Id == id);
+            }
+        }
+
         return Ok(new UserDto
         {
             Id = user.Id,
@@ -72,8 +88,11 @@ public class UsersController : ControllerBase
             Username = user.UserName!,
             Email = user.Email!,
             Avatar = user.Avatar,
+            Bio = user.Bio,
             Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
-            Followers = user.Followers.Count
+            Followers = user.Followers.Count,
+            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
+            IsFollowing = isFollowing
         });
     }
 
@@ -105,7 +124,9 @@ public class UsersController : ControllerBase
             Name = user.Name,
             Email = user.Email!,
             Avatar = user.Avatar,
-            Favorites = await _context.Entry(user).Collection(u => u.FavoriteMusics).Query().Select(m => m.Id.ToString()).ToListAsync()
+            Favorites = await _context.Entry(user).Collection(u => u.FavoriteMusics).Query().Select(m => m.Id.ToString()).ToListAsync(),
+            Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
+            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
         });
     }
 

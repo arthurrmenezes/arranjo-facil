@@ -23,3 +23,10 @@ export function formatTimeAgo(dateString: string): string {
     if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h atrás`;
     return formatDate(dateString);
 }
+
+export function formatCount(count: number): string {
+    if (count >= 1000) {
+        return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    }
+    return count.toString();
+}
