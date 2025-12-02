@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ListMusic, ArrowLeft } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import type { User } from '../types';
 import { Layout } from '../components/layout/Layout';
 import { Badge } from '../components/ui/Badge';
 
@@ -13,11 +14,11 @@ export const UserPlaylists = () => {
     useEffect(() => {
         const loadData = async () => {
             if (id) {
-                let foundUser = users.find(u => u.id === id);
+                let foundUser: User | undefined | null = users.find(u => u.id === id);
                 if (!foundUser) {
                     foundUser = await fetchUser(id);
                 }
-                setUser(foundUser);
+                setUser(foundUser || null);
 
                 fetchPlaylists({
                     authorId: id

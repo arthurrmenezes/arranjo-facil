@@ -45,7 +45,8 @@ export const AddToPlaylistModal = ({ isOpen, onClose, cifraId }: AddToPlaylistMo
                 authorId: currentUser.id,
                 visibility: 'public' as const,
                 musics: [],
-                likes: 0
+                likes: 0,
+                favorites: 0
             };
 
             // We need to modify createPlaylist in store to return the created playlist
@@ -58,7 +59,8 @@ export const AddToPlaylistModal = ({ isOpen, onClose, cifraId }: AddToPlaylistMo
             // I will assume I will do that next.
 
             // For now, let's assume createPlaylist returns the playlist
-            const createdPlaylist = await createPlaylist(newPlaylist as any);
+            // For now, let's assume createPlaylist returns the playlist
+            const createdPlaylist = await createPlaylist(newPlaylist);
 
             if (createdPlaylist && createdPlaylist.id) {
                 await addToPlaylist(createdPlaylist.id, cifraId);

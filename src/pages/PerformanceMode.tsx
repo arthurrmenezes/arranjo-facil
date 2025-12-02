@@ -32,11 +32,17 @@ export const PerformanceMode = () => {
     const currentKey = cifra ? transposeChord(cifra.originalKey, transpose) : '';
 
     const scrollInterval = useRef<number | null>(null);
+    const scrollAccumulator = useRef(0);
 
     useEffect(() => {
         if (isPlaying) {
             scrollInterval.current = window.setInterval(() => {
-                window.scrollBy(0, scrollSpeed);
+                scrollAccumulator.current += scrollSpeed;
+                if (scrollAccumulator.current >= 1) {
+                    const pixelsToScroll = Math.floor(scrollAccumulator.current);
+                    window.scrollBy(0, pixelsToScroll);
+                    scrollAccumulator.current -= pixelsToScroll;
+                }
             }, 50);
         } else {
             if (scrollInterval.current) {
@@ -137,9 +143,9 @@ export const PerformanceMode = () => {
                         <span className="text-xs font-bold uppercase text-gray-400">Speed</span>
                         <input
                             type="range"
-                            min="1"
+                            min="0.1"
                             max="5"
-                            step="0.5"
+                            step="0.1"
                             value={scrollSpeed}
                             onChange={(e) => setScrollSpeed(parseFloat(e.target.value))}
                             className="w-24 accent-primary-600"

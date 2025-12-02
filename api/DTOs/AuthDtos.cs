@@ -8,6 +8,9 @@ public class RegisterDto
     public string Name { get; set; } = string.Empty;
 
     [Required]
+    public string Username { get; set; } = string.Empty;
+
+    [Required]
     [EmailAddress]
     public string Email { get; set; } = string.Empty;
 
@@ -40,6 +43,7 @@ public class UserDto
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string? Avatar { get; set; }
+    public string? Bio { get; set; }
     public List<string> Favorites { get; set; } = new();
     public int Followers { get; set; }
     public int Following { get; set; }
@@ -55,6 +59,7 @@ public class RefreshTokenDto
 public class UpdateUserDto
 {
     public string Name { get; set; } = string.Empty;
+    public string Username { get; set; } = string.Empty;
     public string? Bio { get; set; }
     public string? Avatar { get; set; }
 }

@@ -10,6 +10,7 @@ public class ApplicationUser : IdentityUser
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string? RefreshToken { get; set; }
     public DateTime? RefreshTokenExpiryTime { get; set; }
+    public DateTime? LastUsernameChangeDate { get; set; }
 
     // Navigation properties
     public virtual ICollection<Music> Musics { get; set; } = new List<Music>();

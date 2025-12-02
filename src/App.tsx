@@ -14,8 +14,10 @@ import { TopPlaylists } from './pages/TopPlaylists';
 import { PlaylistDetail } from './pages/PlaylistDetail';
 import { UserCifras } from './pages/UserCifras';
 import { UserPlaylists } from './pages/UserPlaylists';
+import UserConnections from './pages/UserConnections';
 import { SearchResults } from './pages/SearchResults';
 import { PerformanceMode } from './pages/PerformanceMode';
+import { PlaylistPerformanceMode } from './pages/PlaylistPerformanceMode';
 import { useStore } from './store/useStore';
 import { ToastProvider } from './components/ui/Toast';
 import { PrivateRoute } from './components/auth/PrivateRoute';
@@ -42,30 +44,34 @@ function App() {
           <Route element={<PrivateRoute />}>
             {/* Cifras */}
             <Route path="/cifras" element={<CifraIndex />} />
-            <Route path="/cifras/top" element={<TopCifras />} />
             <Route path="/cifras/new" element={<CifraEditor />} />
             <Route path="/cifras/:id/edit" element={<CifraEditor />} />
 
             {/* Playlists */}
             <Route path="/playlists" element={<PlaylistIndex />} />
-            <Route path="/playlists/top" element={<TopPlaylists />} />
-            <Route path="/playlists/:id" element={<PlaylistDetail />} />
 
             {/* Social */}
             <Route path="/feed" element={<Feed />} />
             <Route path="/profile" element={<Profile />} />
-            <Route path="/users/:id" element={<Profile />} />
-            <Route path="/users/:id/cifras" element={<UserCifras />} />
-            <Route path="/users/:id/playlists" element={<UserPlaylists />} />
+            <Route path="/users/:id/following" element={<UserConnections />} />
+            <Route path="/users/:id/followers" element={<UserConnections />} />
             <Route path="/settings" element={<Settings />} />
           </Route>
+
+          {/* Public Routes */}
+          <Route path="/cifras/top" element={<TopCifras />} />
+          <Route path="/playlists/top" element={<TopPlaylists />} />
+          <Route path="/playlists/:id" element={<PlaylistDetail />} />
+          <Route path="/users/:id" element={<Profile />} />
+          <Route path="/users/:id/cifras" element={<UserCifras />} />
+          <Route path="/users/:id/playlists" element={<UserPlaylists />} />
 
           {/* Public Cifra View (optional, but usually viewing is public) */}
           <Route path="/cifras/:id" element={<CifraView />} />
 
           {/* Performance */}
           <Route path="/play/:id" element={<PerformanceMode />} />
-          <Route path="/play/playlist/:id" element={<div>Playlist Player (To be implemented)</div>} />
+          <Route path="/play/playlist/:id" element={<PlaylistPerformanceMode />} />
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" />} />

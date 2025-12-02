@@ -34,9 +34,14 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponseDto>> Register(RegisterDto dto)
     {
+        if (await _userManager.Users.AnyAsync(u => u.UserName == dto.Username))
+        {
+            return BadRequest("Username already taken");
+        }
+
         var user = new ApplicationUser
         {
-            UserName = dto.Email,
+            UserName = dto.Username,
             Email = dto.Email,
             Name = dto.Name
         };
@@ -66,6 +71,7 @@ public class AuthController : ControllerBase
                 Username = user.UserName ?? user.Email!,
                 Email = user.Email,
                 Avatar = user.Avatar,
+                Bio = user.Bio,
                 Favorites = new List<string>(),
                 Followers = 0,
                 Following = 0
@@ -110,6 +116,7 @@ public class AuthController : ControllerBase
                 Username = user.UserName ?? user.Email!,
                 Email = user.Email,
                 Avatar = user.Avatar,
+                Bio = user.Bio,
                 Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
                 Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
                 Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
@@ -128,9 +135,12 @@ public class AuthController : ControllerBase
 
             if (user == null)
             {
+                var baseUsername = GenerateBaseUsername(payload.Name, payload.Email);
+                var uniqueUsername = await GenerateUniqueUsernameAsync(baseUsername);
+
                 user = new ApplicationUser
                 {
-                    UserName = payload.Email,
+                    UserName = uniqueUsername,
                     Email = payload.Email,
                     Name = payload.Name,
                     Avatar = payload.Picture,
@@ -176,6 +186,7 @@ public class AuthController : ControllerBase
                     Username = user.UserName ?? user.Email!,
                     Email = user.Email!,
                     Avatar = user.Avatar,
+                    Bio = user.Bio,
                     Favorites = userWithFavorites?.FavoriteMusics.Select(c => c.Id.ToString()).ToList() ?? new List<string>(),
                     Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
                     Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
@@ -229,6 +240,7 @@ public class AuthController : ControllerBase
                 Username = user.UserName ?? user.Email!,
                 Email = user.Email!,
                 Avatar = user.Avatar,
+                Bio = user.Bio,
                 Favorites = _userManager.Users.Include(u => u.FavoriteMusics).Where(u => u.Id == user.Id).SelectMany(u => u.FavoriteMusics).Select(m => m.Id.ToString()).ToList(),
                 Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
                 Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
@@ -256,9 +268,48 @@ public class AuthController : ControllerBase
             Username = user.UserName ?? user.Email!,
             Email = user.Email!,
             Avatar = user.Avatar,
+            Bio = user.Bio,
             Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
             Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
             Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
         });
+    }
+
+    private string GenerateBaseUsername(string name, string email)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            // Remove accents and special characters, keep only letters and numbers
+            var normalized = name.ToLower().Normalize(System.Text.NormalizationForm.FormD);
+            var chars = normalized.Where(c => char.IsLetterOrDigit(c)).ToArray();
+            var username = new string(chars);
+            
+            if (username.Length > 0) return username;
+        }
+
+        // Fallback to email prefix
+        return email.Split('@')[0].ToLower().Replace(".", "").Replace("_", "");
+    }
+
+    private async Task<string> GenerateUniqueUsernameAsync(string baseUsername)
+    {
+        var username = baseUsername;
+        var counter = 1;
+
+        while (await _userManager.Users.AnyAsync(u => u.UserName == username))
+        {
+            // Append random number or increment
+            username = $"{baseUsername}{counter}";
+            counter++;
+            
+            // Safety break if too many iterations (unlikely)
+            if (counter > 1000)
+            {
+                username = $"{baseUsername}{Guid.NewGuid().ToString().Substring(0, 4)}";
+                break;
+            }
+        }
+
+        return username;
     }
 }

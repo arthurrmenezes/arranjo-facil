@@ -1,19 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Music, ListMusic, Settings, UserPlus, UserCheck } from 'lucide-react';
+import { Music, ListMusic, Settings, UserPlus, UserCheck, Plus } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { Modal } from '../components/ui/Modal';
+import { Input } from '../components/ui/Input';
+import { useToast } from '../components/ui/Toast';
 import type { User } from '../types';
 
 export const Profile = () => {
     const { id } = useParams<{ id: string }>();
-    const { currentUser, cifras, playlists, fetchCifras, fetchPlaylists, fetchUser, toggleFollow } = useStore();
+    const { currentUser, cifras, playlists, fetchCifras, fetchPlaylists, fetchUser, toggleFollow, createPlaylist } = useStore();
+    const { toast } = useToast();
     const [profileUser, setProfileUser] = useState<User | null>(null);
     const [isFollowing, setIsFollowing] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+
+    // Playlist Creation State
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [newPlaylistTitle, setNewPlaylistTitle] = useState('');
+    const [newPlaylistDesc, setNewPlaylistDesc] = useState('');
+    const [newPlaylistVisibility, setNewPlaylistVisibility] = useState('public');
 
     useEffect(() => {
         const loadUser = async () => {
@@ -40,6 +50,36 @@ export const Profile = () => {
             }
         }
     }, [profileUser, fetchCifras, fetchPlaylists, currentUser]);
+
+    const handleCreatePlaylist = async () => {
+        if (!newPlaylistTitle.trim()) return;
+
+        if (!currentUser) {
+            toast('Você precisa estar logado para criar playlists', 'error');
+            return;
+        }
+
+        try {
+            await createPlaylist({
+                title: newPlaylistTitle,
+                description: newPlaylistDesc,
+                authorId: currentUser.id,
+                musics: [],
+                visibility: newPlaylistVisibility as 'public' | 'private',
+                favorites: 0,
+            });
+
+            toast('Playlist criada com sucesso!', 'success');
+            setIsCreateModalOpen(false);
+            setNewPlaylistTitle('');
+            setNewPlaylistDesc('');
+            setNewPlaylistVisibility('public');
+            // Refresh playlists
+            fetchPlaylists();
+        } catch (error) {
+            toast('Erro ao criar playlist', 'error');
+        }
+    };
 
     if (!profileUser && !isLoading) {
         return (
@@ -75,7 +115,10 @@ export const Profile = () => {
         .sort((a, b) => (b.favorites || 0) - (a.favorites || 0));
 
     const handleFollow = async () => {
-        if (!currentUser) return;
+        if (!currentUser) {
+            toast('Faça login para seguir usuários', 'error');
+            return;
+        }
         await toggleFollow(profileUser.id);
         setIsFollowing(!isFollowing); // Optimistic update, though store updates too
     };
@@ -91,7 +134,13 @@ export const Profile = () => {
                         <div className="flex-1 text-center md:text-left space-y-2">
                             <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{profileUser.name}</h1>
                             <p className="text-gray-500 dark:text-gray-400">@{profileUser.username || profileUser.email.split('@')[0]}</p>
-                            <p className="text-gray-700 dark:text-gray-300 max-w-lg">{profileUser.bio}</p>
+                            {profileUser.bio ? (
+                                <p className="text-gray-700 dark:text-gray-300 max-w-lg whitespace-pre-wrap">{profileUser.bio}</p>
+                            ) : isOwnProfile && (
+                                <Link to="/settings" className="text-primary-600 hover:text-primary-700 text-sm">
+                                    Adicionar bio
+                                </Link>
+                            )}
 
                             <div className="flex items-center justify-center md:justify-start gap-6 pt-2">
                                 <div className="text-center">
@@ -99,12 +148,16 @@ export const Profile = () => {
                                     <span className="text-xs text-gray-500 uppercase tracking-wide">Cifras</span>
                                 </div>
                                 <div className="text-center">
-                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.followers || 0}</span>
-                                    <span className="text-xs text-gray-500 uppercase tracking-wide">Seguidores</span>
+                                    <Link to={`/users/${profileUser.id}/followers`} className="hover:opacity-80 transition-opacity">
+                                        <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.followers || 0}</span>
+                                        <span className="text-xs text-gray-500 uppercase tracking-wide">Seguidores</span>
+                                    </Link>
                                 </div>
                                 <div className="text-center">
-                                    <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.following || 0}</span>
-                                    <span className="text-xs text-gray-500 uppercase tracking-wide">Seguindo</span>
+                                    <Link to={`/users/${profileUser.id}/following`} className="hover:opacity-80 transition-opacity">
+                                        <span className="block font-bold text-lg text-gray-900 dark:text-white">{profileUser.following || 0}</span>
+                                        <span className="text-xs text-gray-500 uppercase tracking-wide">Seguindo</span>
+                                    </Link>
                                 </div>
                             </div>
                         </div>
@@ -132,54 +185,67 @@ export const Profile = () => {
                 {/* Content Tabs */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* My Cifras */}
-                    <div className="space-y-4">
+                    <div className="flex flex-col h-full space-y-4">
                         <div className="flex items-center justify-between">
                             <h2 className="text-lg font-bold flex items-center gap-2">
                                 <Music className="h-5 w-5 text-primary-600" /> Cifras
                             </h2>
                             {isOwnProfile && (
                                 <Link to="/cifras/new">
-                                    <Button variant="ghost" size="sm">Nova</Button>
+                                    <Button variant="ghost" size="sm" leftIcon={<Plus className="h-4 w-4" />}>Nova</Button>
                                 </Link>
                             )}
                         </div>
 
-                        <div className="space-y-8">
+                        <div className="space-y-4 flex-1">
                             {myCifras.length > 0 ? myCifras.slice(0, 5).map(cifra => (
                                 <Link key={cifra.id} to={`/cifras/${cifra.id}`}>
-                                    <Card hoverable className="p-3">
-                                        <h3 className="font-medium text-gray-900 dark:text-white">{cifra.title}</h3>
-                                        <p className="text-xs text-gray-500">{cifra.artist}</p>
+                                    <Card hoverable className="p-3 flex items-center gap-3">
+                                        <div className="h-10 w-10 bg-primary-50 dark:bg-primary-900/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                                            <Music className="h-5 w-5 text-primary-500" />
+                                        </div>
+                                        <div>
+                                            <h3 className="font-medium text-gray-900 dark:text-white">{cifra.title}</h3>
+                                            <p className="text-xs text-gray-500">{cifra.artist}</p>
+                                        </div>
                                     </Card>
                                 </Link>
                             )) : (
                                 <p className="text-gray-500 text-sm">Nenhuma cifra criada ainda.</p>
                             )}
-                            {myCifras.length > 5 && (
-                                <Link to={`/users/${profileUser.id}/cifras`}>
-                                    <Button variant="ghost" className="w-full text-sm">Ver todas</Button>
-                                </Link>
-                            )}
+                        </div>
+
+                        <div className="pt-4 mt-auto">
+                            <Link to={`/users/${profileUser.id}/cifras`}>
+                                <Button variant="ghost" className="w-full text-sm">Ver todas as cifras</Button>
+                            </Link>
                         </div>
                     </div>
 
                     {/* My Playlists */}
-                    <div className="space-y-4">
+                    <div className="flex flex-col h-full space-y-4">
                         <div className="flex items-center justify-between">
                             <h2 className="text-lg font-bold flex items-center gap-2">
                                 <ListMusic className="h-5 w-5 text-secondary-600" /> Playlists
                             </h2>
-                            <Link to="/playlists">
-                                <Button variant="ghost" size="sm">Ver todas</Button>
-                            </Link>
+                            {isOwnProfile && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    leftIcon={<Plus className="h-4 w-4" />}
+                                    onClick={() => setIsCreateModalOpen(true)}
+                                >
+                                    Nova
+                                </Button>
+                            )}
                         </div>
 
-                        <div className="space-y-8">
+                        <div className="space-y-4 flex-1">
                             {myPlaylists.length > 0 ? myPlaylists.slice(0, 5).map(playlist => (
                                 <Link key={playlist.id} to={`/playlists/${playlist.id}`}>
                                     <Card hoverable className="p-3 flex items-center gap-3">
-                                        <div className="h-10 w-10 bg-gray-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                                            <ListMusic className="h-5 w-5 text-gray-400" />
+                                        <div className="h-10 w-10 bg-secondary-50 dark:bg-secondary-900/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                                            <ListMusic className="h-5 w-5 text-secondary-500" />
                                         </div>
                                         <div>
                                             <h3 className="font-medium text-gray-900 dark:text-white">{playlist.title}</h3>
@@ -190,14 +256,82 @@ export const Profile = () => {
                             )) : (
                                 <p className="text-gray-500 text-sm">Nenhuma playlist criada ainda.</p>
                             )}
-                            {myPlaylists.length > 5 && (
-                                <Link to={`/users/${profileUser.id}/playlists`}>
-                                    <Button variant="ghost" className="w-full text-sm">Ver todas</Button>
-                                </Link>
-                            )}
+                        </div>
+
+                        <div className="pt-4 mt-auto">
+                            <Link to={`/users/${profileUser.id}/playlists`}>
+                                <Button variant="ghost" className="w-full text-sm">Ver todas as playlists</Button>
+                            </Link>
                         </div>
                     </div>
                 </div>
+
+                <Modal
+                    isOpen={isCreateModalOpen}
+                    onClose={() => setIsCreateModalOpen(false)}
+                    title="Nova Playlist"
+                    footer={
+                        <>
+                            <Button variant="ghost" onClick={() => setIsCreateModalOpen(false)}>Cancelar</Button>
+                            <Button onClick={handleCreatePlaylist}>Criar</Button>
+                        </>
+                    }
+                >
+                    <div className="space-y-4">
+                        <Input
+                            label="Nome da Playlist"
+                            value={newPlaylistTitle}
+                            onChange={(e) => setNewPlaylistTitle(e.target.value)}
+                            placeholder="Ex: Repertório Barzinho"
+                        />
+                        <div className="space-y-1">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Descrição (opcional)
+                            </label>
+                            <textarea
+                                className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-dark-surface dark:border-dark-border dark:text-white resize-none h-24"
+                                value={newPlaylistDesc}
+                                onChange={(e) => setNewPlaylistDesc(e.target.value)}
+                                placeholder="Sobre o que é essa playlist?"
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Visibilidade
+                            </label>
+                            <div className="flex gap-4">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        name="visibility"
+                                        value="public"
+                                        checked={newPlaylistVisibility === 'public'}
+                                        onChange={(e) => setNewPlaylistVisibility(e.target.value)}
+                                        className="text-primary-600 focus:ring-primary-500"
+                                    />
+                                    <span className="text-gray-700 dark:text-gray-300">Pública</span>
+                                </label>
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        name="visibility"
+                                        value="private"
+                                        checked={newPlaylistVisibility === 'private'}
+                                        onChange={(e) => setNewPlaylistVisibility(e.target.value)}
+                                        className="text-primary-600 focus:ring-primary-500"
+                                    />
+                                    <span className="text-gray-700 dark:text-gray-300">Privada</span>
+                                </label>
+                            </div>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                                {newPlaylistVisibility === 'public'
+                                    ? 'Todo mundo pode ver essa playlist.'
+                                    : 'Somente você pode ver essa playlist.'}
+                            </p>
+                        </div>
+                    </div>
+                </Modal>
             </div>
         </Layout>
     );

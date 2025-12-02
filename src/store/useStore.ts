@@ -39,7 +39,7 @@ interface AppState {
     toggleFavoriteCifra: (cifraId: string) => Promise<void>;
 
     // Playlist Actions
-    createPlaylist: (playlist: Omit<Playlist, 'id' | 'createdAt' | 'updatedAt' | 'likes'>) => Promise<void>;
+    createPlaylist: (playlist: Omit<Playlist, 'id' | 'createdAt' | 'updatedAt' | 'likes'>) => Promise<Playlist>;
     updatePlaylist: (id: string, data: Partial<Playlist>) => Promise<void>;
     addToPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
     removeFromPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
@@ -53,11 +53,17 @@ interface AppState {
 
     // User Actions
     updateProfile: (data: Partial<User>) => Promise<void>;
+    deleteAccount: () => Promise<void>;
     toggleFollow: (userId: string) => Promise<void>;
 
     // Search Actions
     searchResults: SearchResults;
     searchGlobal: (query: string) => Promise<void>;
+
+    // User Connections
+    userConnections: { followers: User[]; following: User[] };
+    fetchUserFollowing: (userId: string) => Promise<void>;
+    fetchUserFollowers: (userId: string) => Promise<void>;
 }
 
 export const useStore = create<AppState>((set, get) => ({
@@ -273,6 +279,7 @@ export const useStore = create<AppState>((set, get) => ({
         try {
             const response = await api.post('/playlists', playlistData);
             set((state) => ({ playlists: [response.data, ...state.playlists] }));
+            return response.data;
         } catch (error) {
             console.error('Error creating playlist:', error);
             throw error;
@@ -399,6 +406,18 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
+    deleteAccount: async () => {
+        try {
+            const currentUser = get().currentUser;
+            if (!currentUser) return;
+
+            await api.delete(`/users/${currentUser.id}`);
+            get().logout();
+        } catch (error) {
+            console.error('Error deleting account:', error);
+            throw error;
+        }
+    },
     toggleFollow: async (userId) => {
         try {
             const response = await api.post(`/users/${userId}/follow`);
@@ -433,6 +452,35 @@ export const useStore = create<AppState>((set, get) => ({
             set({ searchResults: response.data });
         } catch (error) {
             console.error('Error searching:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+
+    // User Connections
+    userConnections: { followers: [], following: [] },
+    fetchUserFollowing: async (userId) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get(`/users/${userId}/following`);
+            set((state) => ({
+                userConnections: { ...state.userConnections, following: response.data }
+            }));
+        } catch (error) {
+            console.error('Error fetching following:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+    fetchUserFollowers: async (userId) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get(`/users/${userId}/followers`);
+            set((state) => ({
+                userConnections: { ...state.userConnections, followers: response.data }
+            }));
+        } catch (error) {
+            console.error('Error fetching followers:', error);
         } finally {
             set({ isLoading: false });
         }

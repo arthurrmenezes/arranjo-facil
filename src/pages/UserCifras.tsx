@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Music, Filter, ArrowLeft } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import type { User } from '../types';
 import { Layout } from '../components/layout/Layout';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -29,11 +30,11 @@ export const UserCifras = () => {
         const loadData = async () => {
             if (id) {
                 // Try to find user in store first, or fetch
-                let foundUser = users.find(u => u.id === id);
+                let foundUser: User | undefined | null = users.find(u => u.id === id);
                 if (!foundUser) {
                     foundUser = await fetchUser(id);
                 }
-                setUser(foundUser);
+                setUser(foundUser || null);
 
                 fetchCifras({
                     authorId: id,

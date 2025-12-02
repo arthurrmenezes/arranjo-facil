@@ -47,7 +47,7 @@ export const PlaylistIndex = () => {
                 description: newPlaylistDesc,
                 authorId: currentUser.id,
                 musics: [],
-                visibility: newPlaylistVisibility,
+                visibility: newPlaylistVisibility as 'public' | 'private',
                 favorites: 0,
             });
 

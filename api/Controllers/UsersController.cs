@@ -112,6 +112,22 @@ public class UsersController : ControllerBase
             return NotFound();
         }
 
+        if (dto.Username != user.UserName)
+        {
+            if (user.LastUsernameChangeDate.HasValue && user.LastUsernameChangeDate.Value.AddDays(1) > DateTime.UtcNow)
+            {
+                return BadRequest("You can only change your username once every 24 hours.");
+            }
+
+            if (await _userManager.Users.AnyAsync(u => u.UserName == dto.Username))
+            {
+                return BadRequest("Username already taken.");
+            }
+
+            user.UserName = dto.Username;
+            user.LastUsernameChangeDate = DateTime.UtcNow;
+        }
+
         user.Name = dto.Name;
         user.Bio = dto.Bio;
         user.Avatar = dto.Avatar;
@@ -128,6 +144,31 @@ public class UsersController : ControllerBase
             Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
             Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
         });
+    }
+
+    [HttpDelete("{id}")]
+    [Authorize]
+    public async Task<ActionResult> DeleteUser(string id)
+    {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (currentUserId != id)
+        {
+            return Forbid();
+        }
+
+        var user = await _userManager.FindByIdAsync(id);
+        if (user == null)
+        {
+            return NotFound();
+        }
+
+        var result = await _userManager.DeleteAsync(user);
+        if (!result.Succeeded)
+        {
+            return BadRequest(result.Errors);
+        }
+
+        return NoContent();
     }
 
     [HttpPost("{id}/follow")]
@@ -167,5 +208,70 @@ public class UsersController : ControllerBase
         await _context.SaveChangesAsync();
 
         return Ok(new { isFollowing = !isFollowing });
+    }
+    [HttpGet("{id}/following")]
+    public async Task<ActionResult<IEnumerable<UserDto>>> GetFollowing(string id)
+    {
+        var user = await _userManager.Users
+            .Include(u => u.Following)
+            .ThenInclude(f => f.Followers) // Include followers of the followed users to count them
+            .Include(u => u.Following)
+            .ThenInclude(f => f.Following) // Include following of the followed users to count them
+            .FirstOrDefaultAsync(u => u.Id == id);
+
+        if (user == null) return NotFound();
+
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var currentUser = currentUserId != null 
+            ? await _userManager.Users.Include(u => u.Following).FirstOrDefaultAsync(u => u.Id == currentUserId)
+            : null;
+
+        var following = user.Following.Select(f => new UserDto
+        {
+            Id = f.Id,
+            Name = f.Name,
+            Username = f.UserName!,
+            Email = f.Email!,
+            Avatar = f.Avatar,
+            Bio = f.Bio,
+            Followers = f.Followers.Count,
+            Following = f.Following.Count,
+            IsFollowing = currentUser?.Following.Any(u => u.Id == f.Id) ?? false
+        }).ToList();
+
+        return Ok(following);
+    }
+
+    [HttpGet("{id}/followers")]
+    public async Task<ActionResult<IEnumerable<UserDto>>> GetFollowers(string id)
+    {
+        var user = await _userManager.Users
+            .Include(u => u.Followers)
+            .ThenInclude(f => f.Followers)
+            .Include(u => u.Followers)
+            .ThenInclude(f => f.Following)
+            .FirstOrDefaultAsync(u => u.Id == id);
+
+        if (user == null) return NotFound();
+
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var currentUser = currentUserId != null 
+            ? await _userManager.Users.Include(u => u.Following).FirstOrDefaultAsync(u => u.Id == currentUserId)
+            : null;
+
+        var followers = user.Followers.Select(f => new UserDto
+        {
+            Id = f.Id,
+            Name = f.Name,
+            Username = f.UserName!,
+            Email = f.Email!,
+            Avatar = f.Avatar,
+            Bio = f.Bio,
+            Followers = f.Followers.Count,
+            Following = f.Following.Count,
+            IsFollowing = currentUser?.Following.Any(u => u.Id == f.Id) ?? false
+        }).ToList();
+
+        return Ok(followers);
     }
 }

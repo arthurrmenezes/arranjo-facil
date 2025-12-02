@@ -122,7 +122,7 @@ export const Home = () => {
                                             <Avatar src={user.avatar} alt={user.name} size="md" className="ring-2 ring-offset-2 ring-transparent group-hover:ring-accent-500 transition-all shrink-0" />
                                             <div className="flex-1 min-w-0 flex flex-col justify-center">
                                                 <h4 className="font-bold text-gray-900 dark:text-white truncate group-hover:text-accent-600 transition-colors">{user.name}</h4>
-                                                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">@{user.username || 'user'}</p>
+                                                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">@{user.username || user.email.split('@')[0]}</p>
                                             </div>
                                             <div className="text-xs font-medium bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded-full text-gray-600 dark:text-gray-300 shrink-0">
                                                 {user.followers} seguidores

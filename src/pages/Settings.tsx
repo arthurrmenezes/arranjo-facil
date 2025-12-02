@@ -11,6 +11,7 @@ export const Settings = () => {
     const { toast } = useToast();
 
     const [name, setName] = useState(currentUser?.name || '');
+    const [username, setUsername] = useState(currentUser?.username || '');
     const [bio, setBio] = useState(currentUser?.bio || '');
     const [email, setEmail] = useState(currentUser?.email || '');
     const [isSaving, setIsSaving] = useState(false);
@@ -18,12 +19,25 @@ export const Settings = () => {
     const handleSave = async () => {
         setIsSaving(true);
         try {
-            await updateProfile({ name, bio }); // Email update usually requires more verification, skipping for now or just sending it if backend allows
+            await updateProfile({ name, username, bio }); // Email update usually requires more verification, skipping for now or just sending it if backend allows
             toast('Perfil atualizado com sucesso!', 'success');
-        } catch (error) {
-            toast('Erro ao atualizar perfil', 'error');
+        } catch (error: any) {
+            toast(error.response?.data || 'Erro ao atualizar perfil', 'error');
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const handleDeleteAccount = async () => {
+        if (!window.confirm('Tem certeza que deseja excluir sua conta? Esta ação é irreversível.')) {
+            return;
+        }
+
+        try {
+            await useStore.getState().deleteAccount();
+            toast('Conta excluída com sucesso.', 'success');
+        } catch (error) {
+            toast('Erro ao excluir conta.', 'error');
         }
     };
 
@@ -39,7 +53,6 @@ export const Settings = () => {
 
                     <div className="flex items-center gap-6">
                         <Avatar src={currentUser.avatar} size="xl" />
-                        <Button variant="secondary" size="sm">Alterar foto</Button>
                     </div>
 
                     <div className="space-y-4">
@@ -48,14 +61,24 @@ export const Settings = () => {
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                         />
+                        <Input
+                            label="Nome de usuário (@)"
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                            placeholder="seu_usuario"
+                        />
                         <div className="space-y-1">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Bio</label>
                             <textarea
                                 className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-dark-surface dark:border-dark-border dark:text-white resize-none"
                                 rows={3}
+                                maxLength={150}
                                 value={bio}
                                 onChange={(e) => setBio(e.target.value)}
                             />
+                            <div className="text-right text-xs text-gray-500 dark:text-gray-400">
+                                {bio.length}/150
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -65,11 +88,13 @@ export const Settings = () => {
                     <Input
                         label="Email"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        readOnly
+                        disabled
+                        className="opacity-60 cursor-not-allowed"
                     />
                     <div className="pt-4 border-t border-gray-100 dark:border-dark-border">
                         <h3 className="text-sm font-medium text-red-600 mb-2">Zona de Perigo</h3>
-                        <Button variant="danger" size="sm">Excluir conta</Button>
+                        <Button variant="danger" size="sm" onClick={handleDeleteAccount}>Excluir conta</Button>
                     </div>
                 </div>
 

@@ -131,6 +131,7 @@ export const Signup = () => {
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [name, setName] = useState('');
+    const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -145,14 +146,17 @@ export const Signup = () => {
 
         setIsLoading(true);
         try {
-            const response = await api.post('/auth/register', { name, email, password });
+            const response = await api.post('/auth/register', { name, username, email, password });
             const { token, user } = response.data;
             login(token, user);
             toast('Conta criada com sucesso!', 'success');
             navigate('/');
         } catch (error: any) {
             console.error(error);
-            toast(error.response?.data?.[0]?.description || 'Erro ao criar conta', 'error');
+            const errorMessage = typeof error.response?.data === 'string'
+                ? error.response.data
+                : error.response?.data?.[0]?.description || 'Erro ao criar conta';
+            toast(errorMessage, 'error');
         } finally {
             setIsLoading(false);
         }
@@ -230,6 +234,14 @@ export const Signup = () => {
                             placeholder="Seu nome"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
+                            required
+                            className="h-12"
+                        />
+                        <Input
+                            label="Usuário (@)"
+                            placeholder="seu_usuario"
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                             required
                             className="h-12"
                         />
