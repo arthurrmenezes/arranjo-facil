@@ -52,7 +52,6 @@ export const Header = () => {
                             </button>
                         </form>
                     </div>
-
                     {/* Desktop Nav */}
                     <nav className="hidden md:flex items-center gap-6">
                         <Link to="/cifras" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
@@ -60,9 +59,6 @@ export const Header = () => {
                         </Link>
                         <Link to="/playlists" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
                             Playlists
-                        </Link>
-                        <Link to="/feed" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
-                            Feed
                         </Link>
 
                         <div className="h-6 w-px bg-gray-200 dark:bg-gray-700 mx-2" />

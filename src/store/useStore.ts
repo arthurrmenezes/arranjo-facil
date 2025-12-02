@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import api from '../services/api';
-import type { User, Cifra, Playlist, FeedPost, SearchResults } from '../types';
+import type { User, Cifra, Playlist, SearchResults } from '../types';
 
 interface AppState {
     // User Session
@@ -10,7 +10,7 @@ interface AppState {
     isLoading: boolean;
     error: string | null;
 
-    login: (token: string, user: User) => void;
+    login: (token: string, refreshToken: string, user: User) => void;
     loginWithGoogle: (token: string) => Promise<void>;
     logout: () => void;
     checkAuth: () => Promise<void>;
@@ -20,15 +20,12 @@ interface AppState {
     topUsers: User[];
     cifras: Cifra[];
     playlists: Playlist[];
-    feed: FeedPost[];
-
 
     // Fetch Actions
     fetchCifras: (params?: any) => Promise<void>;
     fetchCifra: (id: string) => Promise<void>;
     fetchPlaylists: (params?: any) => Promise<void>;
     fetchPlaylist: (id: string) => Promise<void>;
-    fetchFeed: () => Promise<void>;
     fetchUser: (id: string) => Promise<User | null>;
     fetchUsers: (params?: any) => Promise<void>;
 
@@ -45,16 +42,14 @@ interface AppState {
     removeFromPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
     deletePlaylist: (id: string) => Promise<void>;
     toggleFavoritePlaylist: (playlistId: string) => Promise<void>;
-
-    // Feed Actions
-    addFeedPost: (post: Omit<FeedPost, 'id' | 'createdAt' | 'likes' | 'comments'>) => Promise<void>;
-    toggleLikePost: (postId: string) => Promise<void>;
-    addCommentToPost: (postId: string, content: string) => Promise<void>;
-
     // User Actions
     updateProfile: (data: Partial<User>) => Promise<void>;
     deleteAccount: () => Promise<void>;
     toggleFollow: (userId: string) => Promise<void>;
+    forgotPassword: (email: string) => Promise<void>;
+    resetPassword: (email: string, token: string, newPassword: string) => Promise<void>;
+    confirmEmail: (userId: string, token: string) => Promise<void>;
+    resendConfirmationEmail: (email: string) => Promise<void>;
 
     // Search Actions
     searchResults: SearchResults;
@@ -77,19 +72,34 @@ export const useStore = create<AppState>((set, get) => ({
     topUsers: [],
     cifras: [],
     playlists: [],
-    feed: [],
     searchResults: { musics: [], playlists: [], users: [] },
+    userConnections: { followers: [], following: [], },
+
+    // Search Actions
+    searchGlobal: async (query: string) => {
+        set({ isLoading: true });
+        try {
+            const response = await api.get('/search', { params: { q: query } });
+            set({ searchResults: response.data });
+        } catch (error) {
+            console.error('Error searching:', error);
+        } finally {
+            set({ isLoading: false });
+        }
+    },
 
     // Session Actions
-    login: (token, user) => {
+    login: (token, refreshToken, user) => {
         localStorage.setItem('token', token);
+        localStorage.setItem('refreshToken', refreshToken);
         set({ currentUser: user, isAuthenticated: true });
     },
     loginWithGoogle: async (token) => {
         try {
             const response = await api.post('/auth/google', { token });
-            const { token: jwt, user } = response.data;
+            const { token: jwt, refreshToken, user } = response.data;
             localStorage.setItem('token', jwt);
+            localStorage.setItem('refreshToken', refreshToken);
             set({ currentUser: user, isAuthenticated: true });
         } catch (error) {
             console.error('Error logging in with Google:', error);
@@ -98,6 +108,7 @@ export const useStore = create<AppState>((set, get) => ({
     },
     logout: () => {
         localStorage.removeItem('token');
+        localStorage.removeItem('refreshToken');
         set({ currentUser: null, isAuthenticated: false });
     },
     checkAuth: async () => {
@@ -118,7 +129,7 @@ export const useStore = create<AppState>((set, get) => ({
     },
 
     // Fetch Actions
-    fetchCifras: async (params) => {
+    fetchCifras: async (params: any) => {
         set({ isLoading: true });
         try {
             const response = await api.get('/musics', { params });
@@ -129,7 +140,7 @@ export const useStore = create<AppState>((set, get) => ({
             set({ isLoading: false });
         }
     },
-    fetchCifra: async (id) => {
+    fetchCifra: async (id: string) => {
         set({ isLoading: true, error: null });
         try {
             const response = await api.get(`/musics/${id}`);
@@ -151,7 +162,7 @@ export const useStore = create<AppState>((set, get) => ({
             set({ isLoading: false });
         }
     },
-    fetchPlaylists: async (params) => {
+    fetchPlaylists: async (params: any) => {
         set({ isLoading: true });
         try {
             const response = await api.get('/playlists', { params });
@@ -162,7 +173,7 @@ export const useStore = create<AppState>((set, get) => ({
             set({ isLoading: false });
         }
     },
-    fetchPlaylist: async (id) => {
+    fetchPlaylist: async (id: string) => {
         set({ isLoading: true });
         try {
             const response = await api.get(`/playlists/${id}`);
@@ -179,18 +190,7 @@ export const useStore = create<AppState>((set, get) => ({
             set({ isLoading: false });
         }
     },
-    fetchFeed: async () => {
-        set({ isLoading: true });
-        try {
-            const response = await api.get('/feed');
-            set({ feed: response.data });
-        } catch (error) {
-            console.error('Error fetching feed:', error);
-        } finally {
-            set({ isLoading: false });
-        }
-    },
-    fetchUser: async (id) => {
+    fetchUser: async (id: string) => {
         try {
             // Check if user is already in state
             const existingUser = get().users.find(u => u.id === id);
@@ -206,7 +206,7 @@ export const useStore = create<AppState>((set, get) => ({
             return null;
         }
     },
-    fetchUsers: async (params) => {
+    fetchUsers: async (params: any) => {
         set({ isLoading: true });
         try {
             const response = await api.get('/users', { params });
@@ -219,7 +219,7 @@ export const useStore = create<AppState>((set, get) => ({
     },
 
     // Cifra Actions
-    addCifra: async (cifraData) => {
+    addCifra: async (cifraData: Omit<Cifra, 'id' | 'createdAt' | 'updatedAt' | 'likes' | 'favorites'>) => {
         try {
             const response = await api.post('/musics', cifraData);
             set((state) => ({ cifras: [response.data, ...state.cifras] }));
@@ -229,7 +229,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    updateCifra: async (id, data) => {
+    updateCifra: async (id: string, data: Partial<Cifra>) => {
         try {
             await api.put(`/musics/${id}`, { ...data, id });
             set((state) => ({
@@ -240,7 +240,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    deleteCifra: async (id) => {
+    deleteCifra: async (id: string) => {
         try {
             await api.delete(`/musics/${id}`);
             set((state) => ({
@@ -251,7 +251,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    toggleFavoriteCifra: async (cifraId) => {
+    toggleFavoriteCifra: async (cifraId: string) => {
         try {
             const response = await api.post(`/musics/${cifraId}/favorite`);
             const { isFavorited, favoritesCount } = response.data;
@@ -275,7 +275,7 @@ export const useStore = create<AppState>((set, get) => ({
     },
 
     // Playlist Actions
-    createPlaylist: async (playlistData) => {
+    createPlaylist: async (playlistData: Omit<Playlist, 'id' | 'createdAt' | 'updatedAt' | 'likes'>) => {
         try {
             const response = await api.post('/playlists', playlistData);
             set((state) => ({ playlists: [response.data, ...state.playlists] }));
@@ -285,7 +285,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    updatePlaylist: async (id, data) => {
+    updatePlaylist: async (id: string, data: Partial<Playlist>) => {
         try {
             await api.put(`/playlists/${id}`, { ...data, id });
             set((state) => ({
@@ -296,7 +296,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    addToPlaylist: async (playlistId, cifraId) => {
+    addToPlaylist: async (playlistId: string, cifraId: string) => {
         try {
             const response = await api.post(`/playlists/${playlistId}/musics/${cifraId}`);
             set((state) => ({
@@ -307,7 +307,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    removeFromPlaylist: async (playlistId, cifraId) => {
+    removeFromPlaylist: async (playlistId: string, cifraId: string) => {
         try {
             const response = await api.delete(`/playlists/${playlistId}/musics/${cifraId}`);
             set((state) => ({
@@ -318,7 +318,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    deletePlaylist: async (id) => {
+    deletePlaylist: async (id: string) => {
         try {
             await api.delete(`/playlists/${id}`);
             set((state) => ({
@@ -329,7 +329,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    toggleFavoritePlaylist: async (playlistId) => {
+    toggleFavoritePlaylist: async (playlistId: string) => {
         try {
             const response = await api.post(`/playlists/${playlistId}/favorite`);
             const { isFavorited, favoritesCount } = response.data;
@@ -360,41 +360,8 @@ export const useStore = create<AppState>((set, get) => ({
         }
     },
 
-    // Feed Actions
-    addFeedPost: async (postData) => {
-        try {
-            const response = await api.post('/feed', postData);
-            set((state) => ({ feed: [response.data, ...state.feed] }));
-        } catch (error) {
-            console.error('Error adding feed post:', error);
-            throw error;
-        }
-    },
-    toggleLikePost: async (postId) => {
-        try {
-            const response = await api.post(`/feed/${postId}/like`);
-            const { likes } = response.data;
-            set((state) => ({
-                feed: state.feed.map(p => p.id === postId ? { ...p, likes } : p)
-            }));
-        } catch (error) {
-            console.error('Error toggling like:', error);
-        }
-    },
-    addCommentToPost: async (postId, content) => {
-        try {
-            await api.post(`/feed/${postId}/comments`, { content });
-            set((state) => ({
-                feed: state.feed.map(p => p.id === postId ? { ...p, comments: p.comments + 1 } : p)
-            }));
-        } catch (error) {
-            console.error('Error adding comment:', error);
-            throw error;
-        }
-    },
-
     // User Actions
-    updateProfile: async (data) => {
+    updateProfile: async (data: Partial<User>) => {
         try {
             const currentUser = get().currentUser;
             if (!currentUser) return;
@@ -418,7 +385,7 @@ export const useStore = create<AppState>((set, get) => ({
             throw error;
         }
     },
-    toggleFollow: async (userId) => {
+    toggleFollow: async (userId: string) => {
         try {
             const response = await api.post(`/users/${userId}/follow`);
             const { isFollowing } = response.data;
@@ -444,22 +411,57 @@ export const useStore = create<AppState>((set, get) => ({
         }
     },
 
-    // Search Actions
-    searchGlobal: async (query) => {
-        set({ isLoading: true });
+    // Auth Actions
+    forgotPassword: async (email: string) => {
+        set({ isLoading: true, error: null });
         try {
-            const response = await api.get('/search', { params: { q: query } });
-            set({ searchResults: response.data });
-        } catch (error) {
-            console.error('Error searching:', error);
+            await api.post('/auth/forgot-password', { email });
+        } catch (error: any) {
+            set({ error: error.response?.data || 'Failed to send reset link' });
+            throw error;
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+
+    resetPassword: async (email: string, token: string, newPassword: string) => {
+        set({ isLoading: true, error: null });
+        try {
+            await api.post('/auth/reset-password', { email, token, newPassword });
+        } catch (error: any) {
+            set({ error: error.response?.data || 'Failed to reset password' });
+            throw error;
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+
+    confirmEmail: async (userId: string, token: string) => {
+        set({ isLoading: true, error: null });
+        try {
+            await api.post('/auth/confirm-email', { userId, token });
+        } catch (error: any) {
+            set({ error: error.response?.data || 'Failed to confirm email' });
+            throw error;
+        } finally {
+            set({ isLoading: false });
+        }
+    },
+
+    resendConfirmationEmail: async (email: string) => {
+        set({ isLoading: true, error: null });
+        try {
+            await api.post('/auth/resend-confirmation-email', { email });
+        } catch (error: any) {
+            set({ error: error.response?.data || 'Failed to resend confirmation email' });
+            throw error;
         } finally {
             set({ isLoading: false });
         }
     },
 
     // User Connections
-    userConnections: { followers: [], following: [] },
-    fetchUserFollowing: async (userId) => {
+    fetchUserFollowing: async (userId: string) => {
         set({ isLoading: true });
         try {
             const response = await api.get(`/users/${userId}/following`);
@@ -472,7 +474,7 @@ export const useStore = create<AppState>((set, get) => ({
             set({ isLoading: false });
         }
     },
-    fetchUserFollowers: async (userId) => {
+    fetchUserFollowers: async (userId: string) => {
         set({ isLoading: true });
         try {
             const response = await api.get(`/users/${userId}/followers`);

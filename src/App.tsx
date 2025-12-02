@@ -2,7 +2,11 @@ import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Home } from './pages/Home';
 import { Login, Signup } from './pages/Auth';
-import { Feed } from './pages/Feed';
+import { ForgotPassword } from './pages/ForgotPassword';
+import { ResetPassword } from './pages/ResetPassword';
+import { EmailConfirmation } from './pages/EmailConfirmation';
+import { RegistrationSuccess } from './pages/RegistrationSuccess';
+
 import { Profile } from './pages/Profile';
 import { Settings } from './pages/Settings';
 import { CifraIndex } from './pages/CifraIndex';
@@ -39,6 +43,10 @@ function App() {
           {/* Auth */}
           <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/" />} />
           <Route path="/signup" element={!isAuthenticated ? <Signup /> : <Navigate to="/" />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/confirm-email" element={<EmailConfirmation />} />
+          <Route path="/registration-success" element={<RegistrationSuccess />} />
 
           {/* Protected Routes */}
           <Route element={<PrivateRoute />}>
@@ -51,7 +59,7 @@ function App() {
             <Route path="/playlists" element={<PlaylistIndex />} />
 
             {/* Social */}
-            <Route path="/feed" element={<Feed />} />
+
             <Route path="/profile" element={<Profile />} />
             <Route path="/users/:id/following" element={<UserConnections />} />
             <Route path="/users/:id/followers" element={<UserConnections />} />

@@ -18,17 +18,20 @@ public class AuthController : ControllerBase
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly TokenService _tokenService;
     private readonly ApplicationDbContext _context;
+    private readonly IEmailService _emailService;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         TokenService tokenService,
-        ApplicationDbContext context)
+        ApplicationDbContext context,
+        IEmailService emailService)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _tokenService = tokenService;
         _context = context;
+        _emailService = emailService;
     }
 
     [HttpPost("register")]
@@ -53,30 +56,17 @@ public class AuthController : ControllerBase
             return BadRequest(result.Errors);
         }
 
-        var token = _tokenService.GenerateToken(user);
-        var refreshToken = _tokenService.GenerateRefreshToken();
+        // Generate email confirmation token
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var confirmationLink = $"http://localhost:5173/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
 
-        user.RefreshToken = refreshToken;
-        user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
-        await _userManager.UpdateAsync(user);
+        await _emailService.SendEmailAsync(
+            user.Name,
+            user.Email!,
+            "Confirme seu email - Arranjo Fácil",
+            $"<h1>Bem-vindo ao Arranjo Fácil!</h1><p>Por favor, confirme seu email clicando <a href='{confirmationLink}'>aqui</a>.</p>");
 
-        return Ok(new AuthResponseDto
-        {
-            Token = token,
-            RefreshToken = refreshToken,
-            User = new UserDto
-            {
-                Id = user.Id,
-                Name = user.Name,
-                Username = user.UserName ?? user.Email!,
-                Email = user.Email,
-                Avatar = user.Avatar,
-                Bio = user.Bio,
-                Favorites = new List<string>(),
-                Followers = 0,
-                Following = 0
-            }
-        });
+        return Ok(new { message = "Registration successful. Please check your email to confirm your account." });
     }
 
     [HttpPost("login")]
@@ -89,6 +79,11 @@ public class AuthController : ControllerBase
         if (user == null)
         {
             return Unauthorized("Invalid credentials");
+        }
+
+        if (!await _userManager.IsEmailConfirmedAsync(user))
+        {
+            return Unauthorized("Email not confirmed. Please check your inbox.");
         }
 
         var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, false);
@@ -114,7 +109,7 @@ public class AuthController : ControllerBase
                 Id = user.Id,
                 Name = user.Name,
                 Username = user.UserName ?? user.Email!,
-                Email = user.Email,
+                Email = user.Email!,
                 Avatar = user.Avatar,
                 Bio = user.Bio,
                 Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
@@ -122,6 +117,92 @@ public class AuthController : ControllerBase
                 Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
             }
         });
+    }
+
+    [HttpPost("confirm-email")]
+    public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailDto dto)
+    {
+        var user = await _userManager.FindByIdAsync(dto.UserId);
+        if (user == null)
+            return BadRequest("Invalid user ID");
+
+        var result = await _userManager.ConfirmEmailAsync(user, dto.Token);
+        if (result.Succeeded)
+        {
+            return Ok(new { message = "Email confirmed successfully" });
+        }
+
+        return BadRequest("Error confirming email");
+    }
+
+    [HttpPost("resend-confirmation-email")]
+    public async Task<IActionResult> ResendConfirmationEmail([FromBody] ResendConfirmationEmailDto dto)
+    {
+        var user = await _userManager.FindByEmailAsync(dto.Email);
+        if (user == null)
+        {
+            return Ok(new { message = "If your email is registered and not confirmed, you will receive a new confirmation link." });
+        }
+
+        if (await _userManager.IsEmailConfirmedAsync(user))
+        {
+            return BadRequest("Email is already confirmed.");
+        }
+
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var confirmationLink = $"http://localhost:5173/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
+
+        await _emailService.SendEmailAsync(
+            user.Name,
+            user.Email!,
+            "Confirme seu email - Arranjo Fácil",
+            $"<h1>Bem-vindo ao Arranjo Fácil!</h1><p>Por favor, confirme seu email clicando <a href='{confirmationLink}'>aqui</a>.</p>");
+
+        return Ok(new { message = "Confirmation email sent." });
+    }
+
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
+    {
+        var user = await _userManager.FindByEmailAsync(dto.Email);
+        if (user == null || !(await _userManager.IsEmailConfirmedAsync(user)))
+        {
+            // Don't reveal that the user does not exist or is not confirmed
+            return Ok(new { message = "If your email is registered and confirmed, you will receive a password reset link." });
+        }
+
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var resetLink = $"http://localhost:5173/reset-password?email={System.Net.WebUtility.UrlEncode(user.Email)}&token={System.Net.WebUtility.UrlEncode(token)}";
+
+        await _emailService.SendEmailAsync(
+            user.Name,
+            user.Email!,
+            "Redefinição de Senha - Arranjo Fácil",
+            $"<p>Para redefinir sua senha, clique <a href='{resetLink}'>aqui</a>.</p>");
+
+        return Ok(new { message = "If your email is registered and confirmed, you will receive a password reset link." });
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
+    {
+        var user = await _userManager.FindByEmailAsync(dto.Email);
+        if (user == null)
+            return BadRequest("Invalid request");
+
+        var result = await _userManager.ResetPasswordAsync(user, dto.Token, dto.NewPassword);
+        if (result.Succeeded)
+        {
+            await _emailService.SendEmailAsync(
+                user.Name,
+                user.Email!,
+                "Senha Alterada - Arranjo Fácil",
+                $"<p>Sua senha foi alterada com sucesso.</p>");
+
+            return Ok(new { message = "Password reset successfully" });
+        }
+
+        return BadRequest(result.Errors);
     }
 
     [HttpPost("google")]
@@ -144,7 +225,7 @@ public class AuthController : ControllerBase
                     Email = payload.Email,
                     Name = payload.Name,
                     Avatar = payload.Picture,
-                    EmailConfirmed = true
+                    EmailConfirmed = true // Google users are automatically confirmed
                 };
 
                 var result = await _userManager.CreateAsync(user);

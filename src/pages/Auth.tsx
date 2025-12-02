@@ -23,8 +23,8 @@ export const Login = () => {
 
         try {
             const response = await api.post('/auth/login', { email, password });
-            const { token, user } = response.data;
-            login(token, user);
+            const { token, refreshToken, user } = response.data;
+            login(token, refreshToken, user);
             toast('Login realizado com sucesso!', 'success');
             navigate('/');
         } catch (error: any) {
@@ -146,11 +146,9 @@ export const Signup = () => {
 
         setIsLoading(true);
         try {
-            const response = await api.post('/auth/register', { name, username, email, password });
-            const { token, user } = response.data;
-            login(token, user);
-            toast('Conta criada com sucesso!', 'success');
-            navigate('/');
+            await api.post('/auth/register', { name, username, email, password });
+            // Don't login automatically, redirect to success page
+            navigate('/registration-success', { state: { email } });
         } catch (error: any) {
             console.error(error);
             const errorMessage = typeof error.response?.data === 'string'

@@ -1,31 +1,16 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace ArranjoFacil.API.DTOs;
 
 public class RegisterDto
 {
-    [Required]
-    public string Name { get; set; } = string.Empty;
-
-    [Required]
     public string Username { get; set; } = string.Empty;
-
-    [Required]
-    [EmailAddress]
     public string Email { get; set; } = string.Empty;
-
-    [Required]
-    [MinLength(6)]
+    public string Name { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
 }
 
 public class LoginDto
 {
-    [Required]
-    [EmailAddress]
     public string Email { get; set; } = string.Empty;
-
-    [Required]
     public string Password { get; set; } = string.Empty;
 }
 
@@ -59,7 +44,30 @@ public class RefreshTokenDto
 public class UpdateUserDto
 {
     public string Name { get; set; } = string.Empty;
-    public string Username { get; set; } = string.Empty;
     public string? Bio { get; set; }
     public string? Avatar { get; set; }
+    public string? Username { get; set; }
+}
+
+public class ConfirmEmailDto
+{
+    public string UserId { get; set; } = string.Empty;
+    public string Token { get; set; } = string.Empty;
+}
+
+public class ResendConfirmationEmailDto
+{
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ForgotPasswordDto
+{
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordDto
+{
+    public string Email { get; set; } = string.Empty;
+    public string Token { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
 }

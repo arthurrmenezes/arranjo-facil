@@ -24,7 +24,7 @@ export const UserCifras = () => {
     const { id } = useParams<{ id: string }>();
     const { fetchCifras, fetchUser, cifras, users, isLoading } = useStore();
     const [selectedCategory, setSelectedCategory] = useState("Todas");
-    const [user, setUser] = useState<any>(null);
+    const [user, setUser] = useState<User | null>(null);
 
     useEffect(() => {
         const loadData = async () => {

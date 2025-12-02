@@ -40,36 +40,15 @@ export interface Playlist {
     id: string;
     title: string;
     description?: string;
+    cover?: string;
     authorId: string;
     author?: User;
-    cover?: string;
-    musics: Cifra[]; // Array of Cifra objects
-    visibility: CifraVisibility;
-    likes: number;
+    musics?: Cifra[];
+    visibility: 'public' | 'private';
     favorites: number;
     favoritedBy?: User[];
     createdAt: string;
     updatedAt: string;
-}
-
-export interface FeedPost {
-    id: string;
-    authorId: string;
-    content: string;
-    mediaUrl?: string;
-    mediaType?: 'image' | 'video' | 'audio';
-    relatedCifraId?: string;
-    relatedPlaylistId?: string;
-    likes: number;
-    comments: number;
-    createdAt: string;
-}
-
-export interface Comment {
-    id: string;
-    authorId: string;
-    content: string;
-    createdAt: string;
 }
 
 export interface SearchResults {

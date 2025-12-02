@@ -15,6 +15,7 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
 builder.Services.AddScoped<ArranjoFacil.API.Services.TokenService>();
+builder.Services.AddHttpClient<ArranjoFacil.API.Services.IEmailService, ArranjoFacil.API.Services.BrevoEmailService>();
 
 // Swagger
 builder.Services.AddSwaggerGen(c =>
@@ -86,14 +87,17 @@ builder.Services.AddAuthentication(options =>
 });
 
 // CORS
+// CORS
+var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? new[] { "http://localhost:5173" };
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll",
         builder =>
         {
-            builder.AllowAnyOrigin()
+            builder.WithOrigins(allowedOrigins)
                    .AllowAnyMethod()
-                   .AllowAnyHeader();
+                   .AllowAnyHeader()
+                   .AllowCredentials();
         });
 });
 

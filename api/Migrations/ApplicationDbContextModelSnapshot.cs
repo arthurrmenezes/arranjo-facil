@@ -154,81 +154,6 @@ namespace ArranjoFacil.API.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            modelBuilder.Entity("ArranjoFacil.API.Models.Comment", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("AuthorId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("FeedPostId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AuthorId");
-
-                    b.HasIndex("FeedPostId");
-
-                    b.ToTable("Comments");
-                });
-
-            modelBuilder.Entity("ArranjoFacil.API.Models.FeedPost", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("AuthorId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int>("CommentsCount")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Likes")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("MediaType")
-                        .HasColumnType("text");
-
-                    b.Property<string>("MediaUrl")
-                        .HasColumnType("text");
-
-                    b.Property<Guid?>("RelatedMusicId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("RelatedPlaylistId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AuthorId");
-
-                    b.HasIndex("RelatedMusicId");
-
-                    b.HasIndex("RelatedPlaylistId");
-
-                    b.ToTable("FeedPosts");
-                });
-
             modelBuilder.Entity("ArranjoFacil.API.Models.Music", b =>
                 {
                     b.Property<Guid>("Id")
@@ -334,31 +259,6 @@ namespace ArranjoFacil.API.Migrations
                     b.HasIndex("AuthorId");
 
                     b.ToTable("Playlists");
-                });
-
-            modelBuilder.Entity("ArranjoFacil.API.Models.PostLike", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("FeedPostId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("FeedPostId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("PostLikes");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -553,48 +453,6 @@ namespace ArranjoFacil.API.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("ArranjoFacil.API.Models.Comment", b =>
-                {
-                    b.HasOne("ArranjoFacil.API.Models.ApplicationUser", "Author")
-                        .WithMany()
-                        .HasForeignKey("AuthorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("ArranjoFacil.API.Models.FeedPost", "FeedPost")
-                        .WithMany("Comments")
-                        .HasForeignKey("FeedPostId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Author");
-
-                    b.Navigation("FeedPost");
-                });
-
-            modelBuilder.Entity("ArranjoFacil.API.Models.FeedPost", b =>
-                {
-                    b.HasOne("ArranjoFacil.API.Models.ApplicationUser", "Author")
-                        .WithMany()
-                        .HasForeignKey("AuthorId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("ArranjoFacil.API.Models.Music", "RelatedMusic")
-                        .WithMany()
-                        .HasForeignKey("RelatedMusicId");
-
-                    b.HasOne("ArranjoFacil.API.Models.Playlist", "RelatedPlaylist")
-                        .WithMany()
-                        .HasForeignKey("RelatedPlaylistId");
-
-                    b.Navigation("Author");
-
-                    b.Navigation("RelatedMusic");
-
-                    b.Navigation("RelatedPlaylist");
-                });
-
             modelBuilder.Entity("ArranjoFacil.API.Models.Music", b =>
                 {
                     b.HasOne("ArranjoFacil.API.Models.ApplicationUser", "Author")
@@ -615,25 +473,6 @@ namespace ArranjoFacil.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Author");
-                });
-
-            modelBuilder.Entity("ArranjoFacil.API.Models.PostLike", b =>
-                {
-                    b.HasOne("ArranjoFacil.API.Models.FeedPost", "FeedPost")
-                        .WithMany()
-                        .HasForeignKey("FeedPostId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("ArranjoFacil.API.Models.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("FeedPost");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -707,11 +546,6 @@ namespace ArranjoFacil.API.Migrations
                     b.Navigation("Musics");
 
                     b.Navigation("Playlists");
-                });
-
-            modelBuilder.Entity("ArranjoFacil.API.Models.FeedPost", b =>
-                {
-                    b.Navigation("Comments");
                 });
 #pragma warning restore 612, 618
         }

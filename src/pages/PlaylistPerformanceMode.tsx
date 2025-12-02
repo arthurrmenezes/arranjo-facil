@@ -116,7 +116,7 @@ export const PlaylistPerformanceMode = () => {
                     <div>
                         <h1 className="text-xl font-bold leading-tight">{cifra.title}</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            {cifra.artist} • {currentIndex + 1}/{playlist.musics.length}
+                            {cifra.artist} • {currentIndex + 1}/{(playlist.musics?.length || 0)}
                         </p>
                     </div>
                 </div>

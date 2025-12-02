@@ -45,3 +45,5 @@ Desktop.ini
 
 # Secrets / Local Config
 appsettings.Development.json
+/api/errors5.txt
+/api/errors_new.txt

@@ -210,23 +210,32 @@ public class UsersController : ControllerBase
         return Ok(new { isFollowing = !isFollowing });
     }
     [HttpGet("{id}/following")]
-    public async Task<ActionResult<IEnumerable<UserDto>>> GetFollowing(string id)
+    public async Task<ActionResult<IEnumerable<UserDto>>> GetFollowing(
+        string id,
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 10)
     {
         var user = await _userManager.Users
             .Include(u => u.Following)
-            .ThenInclude(f => f.Followers) // Include followers of the followed users to count them
-            .Include(u => u.Following)
-            .ThenInclude(f => f.Following) // Include following of the followed users to count them
             .FirstOrDefaultAsync(u => u.Id == id);
 
         if (user == null) return NotFound();
+
+        var total = user.Following.Count;
+        var followingIds = user.Following.Select(f => f.Id).Skip((page - 1) * limit).Take(limit).ToList();
+
+        var followingUsers = await _userManager.Users
+            .Where(u => followingIds.Contains(u.Id))
+            .Include(u => u.Followers)
+            .Include(u => u.Following)
+            .ToListAsync();
 
         var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var currentUser = currentUserId != null 
             ? await _userManager.Users.Include(u => u.Following).FirstOrDefaultAsync(u => u.Id == currentUserId)
             : null;
 
-        var following = user.Following.Select(f => new UserDto
+        var followingDtos = followingUsers.Select(f => new UserDto
         {
             Id = f.Id,
             Name = f.Name,
@@ -239,27 +248,38 @@ public class UsersController : ControllerBase
             IsFollowing = currentUser?.Following.Any(u => u.Id == f.Id) ?? false
         }).ToList();
 
-        return Ok(following);
+        Response.Headers.Append("X-Total-Count", total.ToString());
+
+        return Ok(followingDtos);
     }
 
     [HttpGet("{id}/followers")]
-    public async Task<ActionResult<IEnumerable<UserDto>>> GetFollowers(string id)
+    public async Task<ActionResult<IEnumerable<UserDto>>> GetFollowers(
+        string id,
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 10)
     {
         var user = await _userManager.Users
             .Include(u => u.Followers)
-            .ThenInclude(f => f.Followers)
-            .Include(u => u.Followers)
-            .ThenInclude(f => f.Following)
             .FirstOrDefaultAsync(u => u.Id == id);
 
         if (user == null) return NotFound();
+
+        var total = user.Followers.Count;
+        var followerIds = user.Followers.Select(f => f.Id).Skip((page - 1) * limit).Take(limit).ToList();
+
+        var followerUsers = await _userManager.Users
+            .Where(u => followerIds.Contains(u.Id))
+            .Include(u => u.Followers)
+            .Include(u => u.Following)
+            .ToListAsync();
 
         var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var currentUser = currentUserId != null 
             ? await _userManager.Users.Include(u => u.Following).FirstOrDefaultAsync(u => u.Id == currentUserId)
             : null;
 
-        var followers = user.Followers.Select(f => new UserDto
+        var followerDtos = followerUsers.Select(f => new UserDto
         {
             Id = f.Id,
             Name = f.Name,
@@ -272,6 +292,8 @@ public class UsersController : ControllerBase
             IsFollowing = currentUser?.Following.Any(u => u.Id == f.Id) ?? false
         }).ToList();
 
-        return Ok(followers);
+        Response.Headers.Append("X-Total-Count", total.ToString());
+
+        return Ok(followerDtos);
     }
 }
