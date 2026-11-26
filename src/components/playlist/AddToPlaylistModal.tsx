@@ -120,7 +120,7 @@ export const AddToPlaylistModal = ({ isOpen, onClose, cifraId }: AddToPlaylistMo
                         <p className="text-center text-gray-500 py-4">Nenhuma playlist encontrada.</p>
                     ) : (
                         filteredPlaylists.map(playlist => {
-                            const isAdded = playlist.musics?.some(m => m.id === cifraId);
+                            const isAdded = playlist.musicIds?.includes(cifraId) ?? playlist.musics?.some(m => m.id === cifraId);
                             return (
                                 <div
                                     key={playlist.id}
@@ -128,7 +128,7 @@ export const AddToPlaylistModal = ({ isOpen, onClose, cifraId }: AddToPlaylistMo
                                 >
                                     <div className="flex flex-col">
                                         <span className="font-medium text-gray-900 dark:text-white">{playlist.title}</span>
-                                        <span className="text-xs text-gray-500">{playlist.musics?.length || 0} músicas</span>
+                                        <span className="text-xs text-gray-500">{playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas</span>
                                     </div>
 
                                     {isAdded ? (

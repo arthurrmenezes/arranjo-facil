@@ -7,28 +7,8 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
 import { useToast } from '../components/ui/Toast';
+import { CATEGORIES, KEYS, TUNINGS } from '../lib/constants';
 
-const CATEGORIES = [
-    'Sertanejo',
-    'Gospel',
-    'MPB',
-    'Rock',
-    'Pop',
-    'Pagode',
-    'Samba',
-    'Forró',
-    'Outros'
-];
-
-const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-
-const TUNINGS = [
-    'E A D G B E',
-    'Eb Ab Db Gb Bb Eb',
-    'D G C F A D',
-    'Db Gb Cb Fb Ab Db',
-    'C F Bb Eb G C'
-];
 
 export const CifraEditor = () => {
     const { id } = useParams<{ id: string }>();

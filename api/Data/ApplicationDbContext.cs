@@ -12,6 +12,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<Music> Musics { get; set; }
     public DbSet<Playlist> Playlists { get; set; }
+    public DbSet<PlaylistTrack> PlaylistTracks { get; set; }
+    public DbSet<Report> Reports { get; set; }
+    public DbSet<MusicView> MusicViews { get; set; }
+    public DbSet<ModerationLog> ModerationLogs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -30,11 +34,43 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .WithMany(c => c.FavoritedBy)
             .UsingEntity(j => j.ToTable("UserFavorites"));
 
-        // Playlist <-> Music
+        // Playlist <-> Music, com ordem e tom por música (tabela existente "PlaylistTracks")
         builder.Entity<Playlist>()
             .HasMany(p => p.Musics)
             .WithMany(c => c.Playlists)
-            .UsingEntity(j => j.ToTable("PlaylistTracks"));
+            .UsingEntity<PlaylistTrack>(
+                r => r.HasOne(t => t.Music).WithMany().HasForeignKey(t => t.MusicId).OnDelete(DeleteBehavior.Cascade),
+                l => l.HasOne(t => t.Playlist).WithMany(p => p.Tracks).HasForeignKey(t => t.PlaylistId).OnDelete(DeleteBehavior.Cascade),
+                j =>
+                {
+                    j.ToTable("PlaylistTracks");
+                    j.HasKey(t => new { t.MusicId, t.PlaylistId });
+                    j.Property(t => t.MusicId).HasColumnName("MusicsId");
+                    j.Property(t => t.PlaylistId).HasColumnName("PlaylistsId");
+                    j.Property(t => t.Key).HasMaxLength(8);
+                    j.HasIndex(t => new { t.PlaylistId, t.Position });
+                });
+
+        // Denúncias
+        builder.Entity<Report>(e =>
+        {
+            e.HasIndex(r => new { r.Status, r.CreatedAt });
+            e.HasIndex(r => new { r.TargetType, r.TargetId });
+            e.HasOne(r => r.Reporter).WithMany().HasForeignKey(r => r.ReporterId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Visualizações
+        builder.Entity<MusicView>(e =>
+        {
+            e.HasIndex(v => new { v.MusicId, v.ViewerKey, v.ViewedAt });
+            e.HasIndex(v => v.ViewedAt);
+            e.HasOne<Music>().WithMany().HasForeignKey(v => v.MusicId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ModerationLog>().HasIndex(l => l.CreatedAt);
+        builder.Entity<ApplicationUser>().HasIndex(u => u.CreatedAt);
+        builder.Entity<ApplicationUser>().HasIndex(u => u.LastSeenAt);
+        builder.Entity<Music>().HasIndex(m => m.CreatedAt);
 
         // User -> Playlist (Author)
         builder.Entity<ApplicationUser>()

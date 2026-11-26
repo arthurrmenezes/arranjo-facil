@@ -1,8 +1,11 @@
 using ArranjoFacil.API.Data;
+using ArranjoFacil.API.DTOs;
 using ArranjoFacil.API.Models;
+using ArranjoFacil.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArranjoFacil.API.Controllers;
@@ -13,214 +16,165 @@ public class MusicsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ModerationService _moderation;
 
-    public MusicsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
+    public MusicsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation)
     {
         _context = context;
         _userManager = userManager;
+        _moderation = moderation;
     }
 
+    private bool IsAdmin => User.IsInRole(Roles.Admin);
+
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Music>>> GetMusics(
+    public async Task<ActionResult<IEnumerable<MusicDto>>> GetMusics(
         [FromQuery] string? search,
-        [FromQuery] string? filter, // all, mine, favorites
-        [FromQuery] string? category, // Sertanejo, Gospel, etc.
-        [FromQuery] string? sort, // recent, oldest, popular, az, za
+        [FromQuery] string? filter, // all, mine, favorites, library
+        [FromQuery] string? category,
+        [FromQuery] string? sort, // recent, oldest, popular, favorites, az, za
         [FromQuery] int page = 1,
         [FromQuery] int limit = 10)
     {
-        var query = _context.Musics
-            .Include(c => c.Author)
-            .AsQueryable();
+        page = Math.Max(1, page);
+        limit = Math.Clamp(limit, 1, 200);
 
-        // Search
+        var query = _context.Musics.Include(c => c.Author).AsQueryable();
+
         if (!string.IsNullOrEmpty(search))
         {
-            query = query.Where(c => c.Title.ToLower().Contains(search.ToLower()) || 
-                                     c.Artist.ToLower().Contains(search.ToLower()));
+            var s = search.ToLower();
+            query = query.Where(c => c.Title.ToLower().Contains(s) || c.Artist.ToLower().Contains(s));
         }
 
-        // Filter
-        if (filter == "mine")
-        {
-            var userId = _userManager.GetUserId(User);
-            if (userId == null) return Unauthorized();
-            query = query.Where(c => c.AuthorId == userId);
-        }
-        else if (filter == "favorites")
-        {
-            var userId = _userManager.GetUserId(User);
-            if (userId == null) return Unauthorized();
-            // Only show public favorites or favorites that are mine (though favorites are usually public)
-            // Ideally, if I favorited a private song (which shouldn't happen unless I owned it then made it private), 
-            // I should see it if I own it. But for simplicity, let's just show public ones + my own.
-            query = query.Where(c => c.FavoritedBy.Any(u => u.Id == userId) && (c.Visibility == "public" || c.AuthorId == userId));
-        }
-        else if (filter == "library")
-        {
-            var userId = _userManager.GetUserId(User);
-            if (userId == null) return Unauthorized();
-            // Library = Mine + Favorites
-            query = query.Where(c => c.AuthorId == userId || (c.FavoritedBy.Any(u => u.Id == userId) && c.Visibility == "public"));
-        }
-        else
-        {
-            // Default: Show only public musics
-            query = query.Where(c => c.Visibility == "public");
-        }
+        var userId = _userManager.GetUserId(User);
+        if (filter is "mine" or "favorites" or "library" && userId == null) return Unauthorized();
 
-        // Category Filter
+        query = filter switch
+        {
+            // Suas próprias cifras aparecem mesmo se ocultadas pela moderação
+            "mine" => query.Where(c => c.AuthorId == userId),
+            "favorites" => query.Where(c => c.FavoritedBy.Any(u => u.Id == userId) && !c.IsHidden && (c.Visibility == "public" || c.AuthorId == userId)),
+            "library" => query.Where(c => c.AuthorId == userId || (c.FavoritedBy.Any(u => u.Id == userId) && c.Visibility == "public" && !c.IsHidden)),
+            _ => query.Where(c => c.Visibility == "public" && !c.IsHidden),
+        };
+
         if (!string.IsNullOrEmpty(category) && category != "Todas")
-        {
             query = query.Where(c => c.Category == category);
-        }
 
-        // Sort
         query = sort switch
         {
             "oldest" => query.OrderBy(c => c.CreatedAt),
             "popular" => query.OrderByDescending(c => c.Views),
             "favorites" => query.OrderByDescending(c => c.Favorites),
             "az" => query.OrderBy(c => c.Title.ToLower()),
-            "za" => query.OrderByDescending(c => c.Title.ToLower()),
-            "z-a" => query.OrderByDescending(c => c.Title.ToLower()), // Fix for frontend sending "z-a"
+            "za" or "z-a" => query.OrderByDescending(c => c.Title.ToLower()),
             _ => query.OrderByDescending(c => c.CreatedAt)
         };
 
-        // Pagination
         var total = await query.CountAsync();
-        var musics = await query
-            .Skip((page - 1) * limit)
-            .Take(limit)
-            .ToListAsync();
+        var musics = await query.Skip((page - 1) * limit).Take(limit).ToListAsync();
 
         Response.Headers.Append("X-Total-Count", total.ToString());
-
-        return Ok(musics);
+        return Ok(musics.Select(m => MusicDto.From(m)));
     }
 
-    [HttpGet("{id}")]
-    public async Task<ActionResult<Music>> GetMusic(Guid id)
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<MusicDto>> GetMusic(Guid id)
     {
-        var music = await _context.Musics
-            .Include(c => c.Author)
-            .FirstOrDefaultAsync(c => c.Id == id);
+        var music = await _context.Musics.Include(c => c.Author).FirstOrDefaultAsync(c => c.Id == id);
+        if (music == null) return NotFound();
 
-        if (music == null)
-        {
-            return NotFound();
-        }
+        var userId = _userManager.GetUserId(User);
+        var isOwner = userId != null && music.AuthorId == userId;
 
-        // Check Visibility
-        if (music.Visibility == "private")
-        {
-            var userId = _userManager.GetUserId(User);
-            if (music.AuthorId != userId)
-            {
-                return Forbid();
-            }
-        }
+        if (music.IsHidden && !isOwner && !IsAdmin) return NotFound();
+        if (music.Visibility == "private" && !isOwner && !IsAdmin) return Forbid();
 
-        music.Views++;
-        await _context.SaveChangesAsync();
-
-        return music;
+        await _moderation.RegisterViewAsync(music, User, HttpContext);
+        return MusicDto.From(music);
     }
 
     [HttpPost]
     [Authorize]
-    public async Task<ActionResult<Music>> CreateMusic(Music music)
+    [EnableRateLimiting("write")]
+    public async Task<ActionResult<MusicDto>> CreateMusic(SaveMusicDto dto)
     {
-        var userId = _userManager.GetUserId(User);
-        music.AuthorId = userId!;
-        music.CreatedAt = DateTime.UtcNow;
-        music.UpdatedAt = DateTime.UtcNow;
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
 
+        var quota = await _moderation.CheckMusicQuotaAsync(user, IsAdmin);
+        if (quota != null) return StatusCode(429, quota);
+
+        var blocked = _moderation.FindBlockedWord(dto.Title, dto.Artist, dto.Content, string.Join(' ', dto.Tags ?? new()));
+        if (blocked != null) return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
+
+        var music = new Music { AuthorId = user.Id, CreatedAt = DateTime.UtcNow };
+        Apply(music, dto);
         _context.Musics.Add(music);
         await _context.SaveChangesAsync();
 
-        return CreatedAtAction(nameof(GetMusic), new { id = music.Id }, music);
+        music.Author = user;
+        return CreatedAtAction(nameof(GetMusic), new { id = music.Id }, MusicDto.From(music));
     }
 
-    [HttpPut("{id}")]
+    [HttpPut("{id:guid}")]
     [Authorize]
-    public async Task<IActionResult> UpdateMusic(Guid id, Music music)
+    [EnableRateLimiting("write")]
+    public async Task<IActionResult> UpdateMusic(Guid id, SaveMusicDto dto)
     {
-        if (id != music.Id)
-        {
-            return BadRequest();
-        }
+        var existing = await _context.Musics.FindAsync(id);
+        if (existing == null) return NotFound();
+        if (existing.AuthorId != _userManager.GetUserId(User)) return Forbid();
 
-        var userId = _userManager.GetUserId(User);
-        var existingMusic = await _context.Musics.FindAsync(id);
+        var blocked = _moderation.FindBlockedWord(dto.Title, dto.Artist, dto.Content, string.Join(' ', dto.Tags ?? new()));
+        if (blocked != null) return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
 
-        if (existingMusic == null) return NotFound();
-        if (existingMusic.AuthorId != userId) return Forbid();
-
-        existingMusic.Title = music.Title;
-        existingMusic.Artist = music.Artist;
-        existingMusic.Content = music.Content;
-        existingMusic.OriginalKey = music.OriginalKey;
-        existingMusic.Tuning = music.Tuning;
-        existingMusic.Category = music.Category;
-        existingMusic.Visibility = music.Visibility;
-        existingMusic.UpdatedAt = DateTime.UtcNow;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!MusicExists(id))
-            {
-                return NotFound();
-            }
-            else
-            {
-                throw;
-            }
-        }
-
+        Apply(existing, dto);
+        await _context.SaveChangesAsync();
         return NoContent();
     }
 
-    [HttpDelete("{id}")]
+    private static void Apply(Music m, SaveMusicDto dto)
+    {
+        m.Title = dto.Title.Trim();
+        m.Artist = dto.Artist.Trim();
+        m.Content = dto.Content;
+        m.OriginalKey = dto.OriginalKey;
+        m.Tuning = dto.Tuning;
+        m.Category = dto.Category;
+        m.Visibility = dto.Visibility == "private" ? "private" : "public";
+        m.Tags = (dto.Tags ?? new()).Select(t => t.Trim()).Where(t => t.Length is > 0 and <= 40).Distinct().Take(15).ToList();
+        m.UpdatedAt = DateTime.UtcNow;
+    }
+
+    [HttpDelete("{id:guid}")]
     [Authorize]
     public async Task<IActionResult> DeleteMusic(Guid id)
     {
         var music = await _context.Musics.FindAsync(id);
-        if (music == null)
-        {
-            return NotFound();
-        }
-
-        var userId = _userManager.GetUserId(User);
-        if (music.AuthorId != userId) return Forbid();
+        if (music == null) return NotFound();
+        if (music.AuthorId != _userManager.GetUserId(User)) return Forbid();
 
         _context.Musics.Remove(music);
         await _context.SaveChangesAsync();
-
         return NoContent();
     }
 
-    [HttpPost("{id}/favorite")]
+    [HttpPost("{id:guid}/favorite")]
     [Authorize]
+    [EnableRateLimiting("write")]
     public async Task<IActionResult> ToggleFavorite(Guid id)
     {
         var userId = _userManager.GetUserId(User);
-        var user = await _context.Users
-            .Include(u => u.FavoriteMusics)
-            .FirstOrDefaultAsync(u => u.Id == userId);
-
+        var user = await _context.Users.Include(u => u.FavoriteMusics).FirstOrDefaultAsync(u => u.Id == userId);
         var music = await _context.Musics.FindAsync(id);
-
         if (user == null || music == null) return NotFound();
 
         if (user.FavoriteMusics.Any(c => c.Id == id))
         {
             user.FavoriteMusics.Remove(music);
-            music.Favorites--;
+            music.Favorites = Math.Max(0, music.Favorites - 1);
         }
         else
         {
@@ -230,10 +184,5 @@ public class MusicsController : ControllerBase
 
         await _context.SaveChangesAsync();
         return Ok(new { isFavorited = user.FavoriteMusics.Any(c => c.Id == id), favoritesCount = music.Favorites });
-    }
-
-    private bool MusicExists(Guid id)
-    {
-        return _context.Musics.Any(e => e.Id == id);
     }
 }

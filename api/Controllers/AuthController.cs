@@ -19,24 +19,66 @@ public class AuthController : ControllerBase
     private readonly TokenService _tokenService;
     private readonly ApplicationDbContext _context;
     private readonly IEmailService _emailService;
+    private readonly ModerationService _moderation;
+    private readonly IConfiguration _config;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         TokenService tokenService,
         ApplicationDbContext context,
-        IEmailService emailService)
+        IEmailService emailService,
+        ModerationService moderation,
+        IConfiguration config)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _tokenService = tokenService;
         _context = context;
         _emailService = emailService;
+        _moderation = moderation;
+        _config = config;
+    }
+
+    /// <summary>URL do site (config "App:FrontendUrl"), usada nos links dos emails.</summary>
+    private string FrontendUrl => (_config["App:FrontendUrl"] ?? "http://localhost:5173").TrimEnd('/');
+
+    private static string LockoutMessage(ApplicationUser user)
+    {
+        if (user.BannedAt == null)
+            return "Muitas tentativas de login. Aguarde alguns minutos e tente novamente.";
+
+        var permanent = user.LockoutEnd == null || user.LockoutEnd > DateTimeOffset.UtcNow.AddYears(50);
+        var until = permanent ? "permanentemente" : $"até {user.LockoutEnd!.Value.ToLocalTime():dd/MM/yyyy HH:mm}";
+        var reason = string.IsNullOrWhiteSpace(user.BanReason) ? "" : $" Motivo: {user.BanReason}.";
+        return $"Sua conta foi suspensa {until} por violar as diretrizes da comunidade.{reason}";
     }
 
     [HttpPost("register")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResponseDto>> Register(RegisterDto dto)
     {
+        // Honeypot: campo invisível que só robôs preenchem. Fingimos sucesso.
+        if (!string.IsNullOrEmpty(dto.Website))
+        {
+            return Ok(new { message = "Registration successful. Please check your email to confirm your account." });
+        }
+
+        if (!dto.AcceptTerms)
+        {
+            return BadRequest("Você precisa aceitar os Termos de Uso e as Diretrizes da Comunidade.");
+        }
+
+        if (_moderation.IsDisposableEmail(dto.Email))
+        {
+            return BadRequest("Emails temporários/descartáveis não são aceitos. Use um email permanente.");
+        }
+
+        if (_moderation.FindBlockedWord(dto.Name, dto.Username) != null)
+        {
+            return BadRequest("Nome ou username contém termos não permitidos.");
+        }
+
         if (await _userManager.Users.AnyAsync(u => u.UserName == dto.Username))
         {
             return BadRequest("Username already taken");
@@ -46,7 +88,8 @@ public class AuthController : ControllerBase
         {
             UserName = dto.Username,
             Email = dto.Email,
-            Name = dto.Name
+            Name = dto.Name,
+            AcceptedTermsAt = DateTime.UtcNow
         };
 
         var result = await _userManager.CreateAsync(user, dto.Password);
@@ -58,7 +101,7 @@ public class AuthController : ControllerBase
 
         // Generate email confirmation token
         var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-        var confirmationLink = $"http://localhost:5173/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
+        var confirmationLink = $"{FrontendUrl}/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
 
         await _emailService.SendEmailAsync(
             user.Name,
@@ -70,6 +113,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResponseDto>> Login(LoginDto dto)
     {
         var user = await _userManager.Users
@@ -86,18 +130,25 @@ public class AuthController : ControllerBase
             return Unauthorized("Email not confirmed. Please check your inbox.");
         }
 
-        var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, false);
+        var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
+
+        if (result.IsLockedOut)
+        {
+            return Unauthorized(LockoutMessage(user));
+        }
 
         if (!result.Succeeded)
         {
             return Unauthorized("Invalid credentials");
         }
 
-        var token = _tokenService.GenerateToken(user);
+        var token = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user));
         var refreshToken = _tokenService.GenerateRefreshToken();
 
         user.RefreshToken = refreshToken;
         user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+        user.LastLoginAt = DateTime.UtcNow;
+        user.LastSeenAt = DateTime.UtcNow;
         await _userManager.UpdateAsync(user);
 
         return Ok(new AuthResponseDto
@@ -114,7 +165,8 @@ public class AuthController : ControllerBase
                 Bio = user.Bio,
                 Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
                 Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
+                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
+                Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
             }
         });
     }
@@ -136,6 +188,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("resend-confirmation-email")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<IActionResult> ResendConfirmationEmail([FromBody] ResendConfirmationEmailDto dto)
     {
         var user = await _userManager.FindByEmailAsync(dto.Email);
@@ -150,7 +203,7 @@ public class AuthController : ControllerBase
         }
 
         var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-        var confirmationLink = $"http://localhost:5173/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
+        var confirmationLink = $"{FrontendUrl}/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
 
         await _emailService.SendEmailAsync(
             user.Name,
@@ -162,6 +215,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("forgot-password")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
     {
         var user = await _userManager.FindByEmailAsync(dto.Email);
@@ -172,7 +226,7 @@ public class AuthController : ControllerBase
         }
 
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        var resetLink = $"http://localhost:5173/reset-password?email={System.Net.WebUtility.UrlEncode(user.Email)}&token={System.Net.WebUtility.UrlEncode(token)}";
+        var resetLink = $"{FrontendUrl}/reset-password?email={System.Net.WebUtility.UrlEncode(user.Email)}&token={System.Net.WebUtility.UrlEncode(token)}";
 
         await _emailService.SendEmailAsync(
             user.Name,
@@ -184,6 +238,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("reset-password")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
     {
         var user = await _userManager.FindByEmailAsync(dto.Email);
@@ -206,6 +261,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("google")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResponseDto>> GoogleLogin([FromBody] GoogleLoginDto dto)
     {
         try
@@ -225,7 +281,8 @@ public class AuthController : ControllerBase
                     Email = payload.Email,
                     Name = payload.Name,
                     Avatar = payload.Picture,
-                    EmailConfirmed = true // Google users are automatically confirmed
+                    EmailConfirmed = true, // Google users are automatically confirmed
+                    AcceptedTermsAt = DateTime.UtcNow // aceite implícito exibido junto ao botão do Google
                 };
 
                 var result = await _userManager.CreateAsync(user);
@@ -244,11 +301,18 @@ public class AuthController : ControllerBase
                 }
             }
 
-            var token = _tokenService.GenerateToken(user);
+            if (await _userManager.IsLockedOutAsync(user))
+            {
+                return Unauthorized(LockoutMessage(user));
+            }
+
+            var token = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user));
             var refreshToken = _tokenService.GenerateRefreshToken();
 
             user.RefreshToken = refreshToken;
             user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+            user.LastLoginAt = DateTime.UtcNow;
+            user.LastSeenAt = DateTime.UtcNow;
             await _userManager.UpdateAsync(user);
 
             // Fetch favorites
@@ -270,7 +334,8 @@ public class AuthController : ControllerBase
                     Bio = user.Bio,
                     Favorites = userWithFavorites?.FavoriteMusics.Select(c => c.Id.ToString()).ToList() ?? new List<string>(),
                     Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-                    Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
+                    Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
+                    Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
                 }
             });
         }
@@ -299,12 +364,13 @@ public class AuthController : ControllerBase
         var userId = principal.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
         var user = await _userManager.FindByIdAsync(userId!);
 
-        if (user == null || user.RefreshToken != dto.RefreshToken || user.RefreshTokenExpiryTime <= DateTime.UtcNow)
+        if (user == null || user.RefreshToken != dto.RefreshToken || user.RefreshTokenExpiryTime <= DateTime.UtcNow
+            || await _userManager.IsLockedOutAsync(user))
         {
             return BadRequest("Invalid access token or refresh token");
         }
 
-        var newAccessToken = _tokenService.GenerateToken(user);
+        var newAccessToken = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user));
         var newRefreshToken = _tokenService.GenerateRefreshToken();
 
         user.RefreshToken = newRefreshToken;
@@ -324,7 +390,8 @@ public class AuthController : ControllerBase
                 Bio = user.Bio,
                 Favorites = _userManager.Users.Include(u => u.FavoriteMusics).Where(u => u.Id == user.Id).SelectMany(u => u.FavoriteMusics).Select(m => m.Id.ToString()).ToList(),
                 Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
+                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
+                Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
             }
         });
     }
@@ -342,6 +409,15 @@ public class AuthController : ControllerBase
 
         if (user == null) return NotFound();
 
+        // Marca atividade (no máximo 1 escrita a cada 10 min)
+        if (user.LastSeenAt == null || user.LastSeenAt < DateTime.UtcNow.AddMinutes(-10))
+        {
+            user.LastSeenAt = DateTime.UtcNow;
+            await _userManager.UpdateAsync(user);
+        }
+
+        if (await _userManager.IsLockedOutAsync(user) && user.BannedAt != null) return Unauthorized(LockoutMessage(user));
+
         return Ok(new UserDto
         {
             Id = user.Id,
@@ -352,7 +428,8 @@ public class AuthController : ControllerBase
             Bio = user.Bio,
             Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
             Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
+            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
+            Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
         });
     }
 

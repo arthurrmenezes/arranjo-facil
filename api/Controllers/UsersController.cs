@@ -15,11 +15,13 @@ public class UsersController : ControllerBase
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ApplicationDbContext _context;
+    private readonly ArranjoFacil.API.Services.ModerationService _moderation;
 
-    public UsersController(UserManager<ApplicationUser> userManager, ApplicationDbContext context)
+    public UsersController(UserManager<ApplicationUser> userManager, ApplicationDbContext context, ArranjoFacil.API.Services.ModerationService moderation)
     {
         _userManager = userManager;
         _context = context;
+        _moderation = moderation;
     }
 
     [HttpGet]
@@ -43,7 +45,6 @@ public class UsersController : ControllerBase
                 Id = u.Id,
                 Name = u.Name,
                 Username = u.UserName!,
-                Email = u.Email!,
                 Avatar = u.Avatar,
                 Followers = u.Followers.Count,
                 Following = u.Following.Count
@@ -62,6 +63,12 @@ public class UsersController : ControllerBase
             .FirstOrDefaultAsync(u => u.Id == id);
 
         if (user == null)
+        {
+            return NotFound();
+        }
+
+        // Perfis banidos somem para o público
+        if (await _userManager.IsLockedOutAsync(user) && !User.IsInRole(Roles.Admin))
         {
             return NotFound();
         }
@@ -86,7 +93,7 @@ public class UsersController : ControllerBase
             Id = user.Id,
             Name = user.Name,
             Username = user.UserName!,
-            Email = user.Email!,
+            Email = currentUserId == id ? user.Email! : string.Empty,
             Avatar = user.Avatar,
             Bio = user.Bio,
             Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
@@ -128,6 +135,11 @@ public class UsersController : ControllerBase
             user.LastUsernameChangeDate = DateTime.UtcNow;
         }
 
+        if (_moderation.FindBlockedWord(dto.Name, dto.Bio, dto.Username) != null)
+        {
+            return BadRequest("O perfil contém termos não permitidos pelas diretrizes da comunidade.");
+        }
+
         user.Name = dto.Name;
         user.Bio = dto.Bio;
         user.Avatar = dto.Avatar;
@@ -138,11 +150,14 @@ public class UsersController : ControllerBase
         {
             Id = user.Id,
             Name = user.Name,
+            Username = user.UserName ?? string.Empty,
             Email = user.Email!,
             Avatar = user.Avatar,
+            Bio = user.Bio,
             Favorites = await _context.Entry(user).Collection(u => u.FavoriteMusics).Query().Select(m => m.Id.ToString()).ToListAsync(),
             Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync()
+            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
+            Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
         });
     }
 
@@ -240,7 +255,6 @@ public class UsersController : ControllerBase
             Id = f.Id,
             Name = f.Name,
             Username = f.UserName!,
-            Email = f.Email!,
             Avatar = f.Avatar,
             Bio = f.Bio,
             Followers = f.Followers.Count,
@@ -284,7 +298,6 @@ public class UsersController : ControllerBase
             Id = f.Id,
             Name = f.Name,
             Username = f.UserName!,
-            Email = f.Email!,
             Avatar = f.Avatar,
             Bio = f.Bio,
             Followers = f.Followers.Count,

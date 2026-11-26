@@ -94,7 +94,7 @@ export const Home = () => {
                                                 <div className="flex items-center gap-2 text-xs text-gray-500">
                                                     <span className="truncate">por {playlist.author?.name}</span>
                                                     <span className="shrink-0">•</span>
-                                                    <span className="shrink-0">{playlist.musics?.length || 0} músicas</span>
+                                                    <span className="shrink-0">{playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas</span>
                                                 </div>
                                             </div>
                                         </div>

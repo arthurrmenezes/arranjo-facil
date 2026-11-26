@@ -66,7 +66,7 @@ export const UserPlaylists = () => {
                                                 {playlist.title}
                                             </h4>
                                             <div className="flex items-center gap-2 text-xs text-gray-500">
-                                                <span>{playlist.musics?.length || 0} músicas</span>
+                                                <span>{playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas</span>
                                                 <span>•</span>
                                                 <span>{playlist.favorites || 0} curtidas</span>
                                             </div>

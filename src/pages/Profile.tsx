@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Music, ListMusic, Settings, UserPlus, UserCheck, Plus } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import { ReportButton } from '../components/moderation/ReportButton';
 import { Layout } from '../components/layout/Layout';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
@@ -178,6 +179,9 @@ export const Profile = () => {
                                     {isFollowing ? 'Seguindo' : 'Seguir'}
                                 </Button>
                             )}
+                            {!isOwnProfile && currentUser && (
+                                <ReportButton targetType="user" targetId={profileUser.id} variant="icon" />
+                            )}
                         </div>
                     </div>
                 </div>
@@ -249,7 +253,7 @@ export const Profile = () => {
                                         </div>
                                         <div>
                                             <h3 className="font-medium text-gray-900 dark:text-white">{playlist.title}</h3>
-                                            <p className="text-sm text-gray-500">{playlist.musics?.length || 0} músicas</p>
+                                            <p className="text-sm text-gray-500">{playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas</p>
                                         </div>
                                     </Card>
                                 </Link>

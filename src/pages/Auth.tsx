@@ -42,8 +42,8 @@ export const Login = () => {
                 await loginWithGoogle(credentialResponse.credential);
                 toast('Login com Google realizado com sucesso!', 'success');
                 navigate('/');
-            } catch (error) {
-                toast('Erro ao fazer login com Google', 'error');
+            } catch (error: any) {
+                toast(typeof error?.response?.data === 'string' ? error.response.data : 'Erro ao fazer login com Google', 'error');
             } finally {
                 setIsLoading(false);
             }
@@ -135,6 +135,9 @@ export const Signup = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [acceptTerms, setAcceptTerms] = useState(false);
+    // Honeypot: campo invisível; humanos não preenchem, robôs sim
+    const [website, setWebsite] = useState('');
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -144,9 +147,14 @@ export const Signup = () => {
             return;
         }
 
+        if (!acceptTerms) {
+            toast('Você precisa aceitar os Termos de Uso e as Diretrizes', 'error');
+            return;
+        }
+
         setIsLoading(true);
         try {
-            await api.post('/auth/register', { name, username, email, password });
+            await api.post('/auth/register', { name, username, email, password, acceptTerms, website });
             // Don't login automatically, redirect to success page
             navigate('/registration-success', { state: { email } });
         } catch (error: any) {
@@ -270,6 +278,20 @@ export const Signup = () => {
                             required
                             className="h-12"
                         />
+                        {/* Honeypot anti-bot: fora da tela, ignorado por leitores de tela */}
+                        <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}>
+                            <label>Website<input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} /></label>
+                        </div>
+
+                        <label className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300">
+                            <input type="checkbox" className="mt-1" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} required />
+                            <span>
+                                Li e aceito os <Link to="/politicas/termos" target="_blank" className="text-primary-600 hover:underline">Termos de Uso</Link>, a{" "}
+                                <Link to="/politicas/privacidade" target="_blank" className="text-primary-600 hover:underline">Política de Privacidade</Link> e as{" "}
+                                <Link to="/politicas/diretrizes" target="_blank" className="text-primary-600 hover:underline">Diretrizes da Comunidade</Link>.
+                            </span>
+                        </label>
+
 
                         <Button type="submit" className="w-full h-12 text-lg" size="lg" isLoading={isLoading}>
                             Criar conta
@@ -292,6 +314,9 @@ export const Signup = () => {
                             useOneTap
                         />
                     </div>
+                    <p className="text-xs text-center text-gray-500">
+                        Ao continuar com o Google, você concorda com os <Link to="/politicas/termos" className="underline">Termos</Link> e as <Link to="/politicas/diretrizes" className="underline">Diretrizes</Link>.
+                    </p>
 
                     <div className="text-center text-sm text-gray-500">
                         Já tem uma conta?{' '}

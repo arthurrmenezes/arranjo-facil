@@ -1,8 +1,11 @@
 using ArranjoFacil.API.Data;
+using ArranjoFacil.API.DTOs;
 using ArranjoFacil.API.Models;
+using ArranjoFacil.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArranjoFacil.API.Controllers;
@@ -13,221 +16,278 @@ public class PlaylistsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ModerationService _moderation;
 
-    public PlaylistsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
+    public PlaylistsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation)
     {
         _context = context;
         _userManager = userManager;
+        _moderation = moderation;
     }
 
+    private bool IsAdmin => User.IsInRole(Roles.Admin);
+
+    /// <summary>Projeção leve para listagens (sem conteúdo das cifras).</summary>
+    internal static IQueryable<PlaylistDto> ProjectSummary(IQueryable<Playlist> q) => q.Select(p => new PlaylistDto
+    {
+        Id = p.Id,
+        Title = p.Title,
+        Description = p.Description,
+        Cover = p.Cover,
+        Visibility = p.Visibility,
+        Likes = p.Likes,
+        Favorites = p.Favorites,
+        CreatedAt = p.CreatedAt,
+        UpdatedAt = p.UpdatedAt,
+        AuthorId = p.AuthorId,
+        Author = p.Author == null ? null : new PublicUserDto { Id = p.Author.Id, Name = p.Author.Name, Username = p.Author.UserName ?? "", Avatar = p.Author.Avatar },
+        MusicsCount = p.Tracks.Count,
+        MusicIds = p.Tracks.Select(t => t.MusicId).ToList(),
+    });
+
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Playlist>>> GetPlaylists(
+    public async Task<ActionResult<IEnumerable<PlaylistDto>>> GetPlaylists(
         [FromQuery] int limit = 10,
         [FromQuery] string? filter = null,
         [FromQuery] string? sort = null,
         [FromQuery] string? search = null)
     {
-        var query = _context.Playlists
-            .Include(p => p.Author)
-            .Include(p => p.Musics)
-            .AsQueryable();
+        limit = Math.Clamp(limit, 1, 200);
+        var query = _context.Playlists.AsQueryable();
 
-        // Search
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.ToLower();
-            query = query.Where(p => p.Title.ToLower().Contains(s) || 
-                                   (p.Description != null && p.Description.ToLower().Contains(s)));
+            query = query.Where(p => p.Title.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)));
         }
 
-        // Filter
-        if (filter == "mine")
-        {
-            var userId = _userManager.GetUserId(User);
-            if (userId == null) return Unauthorized();
-            query = query.Where(p => p.AuthorId == userId);
-        }
-        else if (filter == "favorites")
-        {
-            var userId = _userManager.GetUserId(User);
-            if (userId == null) return Unauthorized();
-            query = query.Where(p => p.FavoritedBy.Any(u => u.Id == userId) && (p.Visibility == "public" || p.AuthorId == userId));
-        }
-        else if (filter == "library")
-        {
-            var userId = _userManager.GetUserId(User);
-            if (userId == null) return Unauthorized();
-            // Library = Mine + Favorites
-            query = query.Where(p => p.AuthorId == userId || (p.FavoritedBy.Any(u => u.Id == userId) && p.Visibility == "public"));
-        }
-        else
-        {
-            // Default: Show only public playlists
-            query = query.Where(p => p.Visibility == "public");
-        }
+        var userId = _userManager.GetUserId(User);
+        if (filter is "mine" or "favorites" or "library" && userId == null) return Unauthorized();
 
-        // Sort
-        switch (sort)
+        query = filter switch
         {
-            case "popular":
-                query = query.OrderByDescending(p => p.Likes).ThenByDescending(p => p.Favorites);
-                break;
-            case "favorites":
-                query = query.OrderByDescending(p => p.Favorites);
-                break;
-            case "oldest":
-                query = query.OrderBy(p => p.CreatedAt);
-                break;
-            case "a-z":
-                query = query.OrderBy(p => p.Title);
-                break;
-            case "z-a":
-                query = query.OrderByDescending(p => p.Title);
-                break;
-            case "newest":
-            default:
-                query = query.OrderByDescending(p => p.CreatedAt);
-                break;
-        }
+            "mine" => query.Where(p => p.AuthorId == userId),
+            "favorites" => query.Where(p => p.FavoritedBy.Any(u => u.Id == userId) && !p.IsHidden && (p.Visibility == "public" || p.AuthorId == userId)),
+            "library" => query.Where(p => p.AuthorId == userId || (p.FavoritedBy.Any(u => u.Id == userId) && p.Visibility == "public" && !p.IsHidden)),
+            _ => query.Where(p => p.Visibility == "public" && !p.IsHidden),
+        };
 
-        return await query.Take(limit).ToListAsync();
+        query = sort switch
+        {
+            "popular" => query.OrderByDescending(p => p.Likes).ThenByDescending(p => p.Favorites),
+            "favorites" => query.OrderByDescending(p => p.Favorites),
+            "oldest" => query.OrderBy(p => p.CreatedAt),
+            "a-z" => query.OrderBy(p => p.Title),
+            "z-a" => query.OrderByDescending(p => p.Title),
+            _ => query.OrderByDescending(p => p.CreatedAt),
+        };
+
+        return await ProjectSummary(query.Take(limit)).ToListAsync();
     }
 
-    [HttpGet("{id}")]
-    public async Task<ActionResult<Playlist>> GetPlaylist(Guid id)
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<PlaylistDto>> GetPlaylist(Guid id)
     {
         var playlist = await _context.Playlists
             .Include(p => p.Author)
-            .Include(p => p.Musics)
-            .ThenInclude(t => t.Author)
             .Include(p => p.FavoritedBy)
+            .Include(p => p.Tracks).ThenInclude(t => t.Music).ThenInclude(m => m!.Author)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == id);
 
-        if (playlist == null)
-        {
-            return NotFound();
-        }
+        if (playlist == null) return NotFound();
 
-        return playlist;
+        var userId = _userManager.GetUserId(User);
+        var isOwner = userId != null && playlist.AuthorId == userId;
+        if (playlist.IsHidden && !isOwner && !IsAdmin) return NotFound();
+        if (playlist.Visibility == "private" && !isOwner && !IsAdmin) return Forbid();
+
+        // Músicas privadas/ocultas de outras pessoas não aparecem para quem não é o dono delas
+        var tracks = playlist.Tracks
+            .Where(t => t.Music != null)
+            .Where(t => t.Music!.AuthorId == userId || IsAdmin || (t.Music.Visibility == "public" && !t.Music.IsHidden))
+            .OrderBy(t => t.Position).ThenBy(t => t.AddedAt)
+            .ToList();
+
+        return new PlaylistDto
+        {
+            Id = playlist.Id,
+            Title = playlist.Title,
+            Description = playlist.Description,
+            Cover = playlist.Cover,
+            Visibility = playlist.Visibility,
+            Likes = playlist.Likes,
+            Favorites = playlist.Favorites,
+            CreatedAt = playlist.CreatedAt,
+            UpdatedAt = playlist.UpdatedAt,
+            AuthorId = playlist.AuthorId,
+            Author = PublicUserDto.From(playlist.Author),
+            MusicsCount = tracks.Count,
+            MusicIds = tracks.Select(t => t.MusicId).ToList(),
+            Musics = tracks.Select(t =>
+            {
+                var dto = MusicDto.From(t.Music!);
+                dto.Position = t.Position;
+                dto.PlaylistKey = t.Key;
+                return dto;
+            }).ToList(),
+            FavoritedBy = playlist.FavoritedBy.Select(u => PublicUserDto.From(u)!).ToList(),
+        };
     }
 
     [HttpPost]
     [Authorize]
-    public async Task<ActionResult<Playlist>> CreatePlaylist(Playlist playlist)
+    [EnableRateLimiting("write")]
+    public async Task<ActionResult<PlaylistDto>> CreatePlaylist(SavePlaylistDto dto)
     {
-        var userId = _userManager.GetUserId(User);
-        playlist.AuthorId = userId!;
-        playlist.CreatedAt = DateTime.UtcNow;
-        playlist.UpdatedAt = DateTime.UtcNow;
+        var userId = _userManager.GetUserId(User)!;
+        var quota = await _moderation.CheckPlaylistQuotaAsync(userId, IsAdmin);
+        if (quota != null) return StatusCode(429, quota);
+        if (_moderation.FindBlockedWord(dto.Title, dto.Description) != null)
+            return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
 
+        var playlist = new Playlist
+        {
+            Title = dto.Title.Trim(),
+            Description = dto.Description,
+            Visibility = dto.Visibility == "private" ? "private" : "public",
+            AuthorId = userId,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
         _context.Playlists.Add(playlist);
         await _context.SaveChangesAsync();
 
-        return CreatedAtAction(nameof(GetPlaylist), new { id = playlist.Id }, playlist);
+        var result = await ProjectSummary(_context.Playlists.Where(p => p.Id == playlist.Id)).FirstAsync();
+        result.Musics = new();
+        return CreatedAtAction(nameof(GetPlaylist), new { id = playlist.Id }, result);
     }
 
-    [HttpDelete("{id}")]
+    [HttpPut("{id:guid}")]
+    [Authorize]
+    public async Task<IActionResult> UpdatePlaylist(Guid id, SavePlaylistDto dto)
+    {
+        var playlist = await _context.Playlists.FindAsync(id);
+        if (playlist == null) return NotFound();
+        if (playlist.AuthorId != _userManager.GetUserId(User)) return Forbid();
+        if (_moderation.FindBlockedWord(dto.Title, dto.Description) != null)
+            return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
+
+        playlist.Title = dto.Title.Trim();
+        playlist.Description = dto.Description;
+        playlist.Visibility = dto.Visibility == "private" ? "private" : "public";
+        playlist.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("{id:guid}")]
     [Authorize]
     public async Task<IActionResult> DeletePlaylist(Guid id)
     {
         var playlist = await _context.Playlists.FindAsync(id);
-        if (playlist == null)
-        {
-            return NotFound();
-        }
-
-        var userId = _userManager.GetUserId(User);
-        if (playlist.AuthorId != userId) return Forbid();
+        if (playlist == null) return NotFound();
+        if (playlist.AuthorId != _userManager.GetUserId(User)) return Forbid();
 
         _context.Playlists.Remove(playlist);
         await _context.SaveChangesAsync();
-
         return NoContent();
     }
 
-    [HttpPut("{id}")]
+    [HttpPost("{id:guid}/musics/{musicId:guid}")]
     [Authorize]
-    public async Task<IActionResult> UpdatePlaylist(Guid id, UpdatePlaylistDto playlistDto)
+    public async Task<ActionResult<PlaylistDto>> AddTrack(Guid id, Guid musicId)
     {
-        var existingPlaylist = await _context.Playlists.FindAsync(id);
-        if (existingPlaylist == null)
-        {
-            return NotFound();
-        }
-
-        var userId = _userManager.GetUserId(User);
-        if (existingPlaylist.AuthorId != userId)
-        {
-            return Forbid();
-        }
-
-        existingPlaylist.Title = playlistDto.Title;
-        existingPlaylist.Description = playlistDto.Description;
-        existingPlaylist.Visibility = playlistDto.Visibility;
-        existingPlaylist.UpdatedAt = DateTime.UtcNow;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!PlaylistExists(id))
-            {
-                return NotFound();
-            }
-            else
-            {
-                throw;
-            }
-        }
-
-        return NoContent();
-    }
-
-    private bool PlaylistExists(Guid id)
-    {
-        return _context.Playlists.Any(e => e.Id == id);
-    }
-
-    [HttpPost("{id}/musics/{musicId}")]
-    [Authorize]
-    public async Task<IActionResult> AddTrack(Guid id, Guid musicId)
-    {
-        var playlist = await _context.Playlists.Include(p => p.Musics).FirstOrDefaultAsync(p => p.Id == id);
+        var playlist = await _context.Playlists.Include(p => p.Tracks).FirstOrDefaultAsync(p => p.Id == id);
         var music = await _context.Musics.FindAsync(musicId);
-
         if (playlist == null || music == null) return NotFound();
 
         var userId = _userManager.GetUserId(User);
         if (playlist.AuthorId != userId) return Forbid();
+        if (music.AuthorId != userId && (music.Visibility != "public" || music.IsHidden)) return Forbid();
 
-        if (!playlist.Musics.Any(t => t.Id == musicId))
+        if (!playlist.Tracks.Any(t => t.MusicId == musicId))
         {
-            playlist.Musics.Add(music);
+            var next = playlist.Tracks.Count == 0 ? 0 : playlist.Tracks.Max(t => t.Position) + 1;
+            playlist.Tracks.Add(new PlaylistTrack { PlaylistId = id, MusicId = musicId, Position = next, AddedAt = DateTime.UtcNow });
+            playlist.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
         }
 
-        return Ok(playlist);
+        return await GetPlaylist(id);
     }
 
-    [HttpPost("{id}/favorite")]
+    [HttpDelete("{id:guid}/musics/{musicId:guid}")]
     [Authorize]
+    public async Task<ActionResult<PlaylistDto>> RemoveTrack(Guid id, Guid musicId)
+    {
+        var playlist = await _context.Playlists.Include(p => p.Tracks).FirstOrDefaultAsync(p => p.Id == id);
+        if (playlist == null) return NotFound();
+        if (playlist.AuthorId != _userManager.GetUserId(User)) return Forbid();
+
+        var track = playlist.Tracks.FirstOrDefault(t => t.MusicId == musicId);
+        if (track != null)
+        {
+            playlist.Tracks.Remove(track);
+            // Recompacta as posições
+            var i = 0;
+            foreach (var t in playlist.Tracks.OrderBy(t => t.Position)) t.Position = i++;
+            playlist.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+        }
+
+        return await GetPlaylist(id);
+    }
+
+    /// <summary>Define a nova ordem das músicas.</summary>
+    [HttpPut("{id:guid}/order")]
+    [Authorize]
+    public async Task<ActionResult<PlaylistDto>> Reorder(Guid id, ReorderTracksDto dto)
+    {
+        var playlist = await _context.Playlists.Include(p => p.Tracks).FirstOrDefaultAsync(p => p.Id == id);
+        if (playlist == null) return NotFound();
+        if (playlist.AuthorId != _userManager.GetUserId(User)) return Forbid();
+
+        var order = dto.MusicIds.Select((musicId, index) => (musicId, index)).ToDictionary(x => x.musicId, x => x.index);
+        // Músicas não enviadas (ex.: ocultas) vão para o fim, mantendo a ordem relativa
+        var i = 0;
+        foreach (var t in playlist.Tracks.OrderBy(t => order.TryGetValue(t.MusicId, out var idx) ? idx : int.MaxValue).ThenBy(t => t.Position))
+            t.Position = i++;
+
+        playlist.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+        return await GetPlaylist(id);
+    }
+
+    /// <summary>Define o tom em que a música será tocada nesta playlist.</summary>
+    [HttpPut("{id:guid}/musics/{musicId:guid}/key")]
+    [Authorize]
+    public async Task<IActionResult> SetTrackKey(Guid id, Guid musicId, SetTrackKeyDto dto)
+    {
+        var track = await _context.PlaylistTracks.Include(t => t.Playlist)
+            .FirstOrDefaultAsync(t => t.PlaylistId == id && t.MusicId == musicId);
+        if (track == null) return NotFound();
+        if (track.Playlist!.AuthorId != _userManager.GetUserId(User)) return Forbid();
+
+        track.Key = string.IsNullOrWhiteSpace(dto.Key) ? null : dto.Key.Trim();
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/favorite")]
+    [Authorize]
+    [EnableRateLimiting("write")]
     public async Task<IActionResult> ToggleFavorite(Guid id)
     {
         var userId = _userManager.GetUserId(User);
-        var user = await _context.Users
-            .Include(u => u.FavoritePlaylists)
-            .FirstOrDefaultAsync(u => u.Id == userId);
-
+        var user = await _context.Users.Include(u => u.FavoritePlaylists).FirstOrDefaultAsync(u => u.Id == userId);
         var playlist = await _context.Playlists.FindAsync(id);
-
         if (user == null || playlist == null) return NotFound();
 
         if (user.FavoritePlaylists.Any(p => p.Id == id))
         {
             user.FavoritePlaylists.Remove(playlist);
-            playlist.Favorites--;
+            playlist.Favorites = Math.Max(0, playlist.Favorites - 1);
         }
         else
         {
@@ -237,26 +297,5 @@ public class PlaylistsController : ControllerBase
 
         await _context.SaveChangesAsync();
         return Ok(new { isFavorited = user.FavoritePlaylists.Any(p => p.Id == id), favoritesCount = playlist.Favorites });
-    }
-
-    [HttpDelete("{id}/musics/{musicId}")]
-    [Authorize]
-    public async Task<IActionResult> RemoveTrack(Guid id, Guid musicId)
-    {
-        var playlist = await _context.Playlists.Include(p => p.Musics).FirstOrDefaultAsync(p => p.Id == id);
-        
-        if (playlist == null) return NotFound();
-
-        var userId = _userManager.GetUserId(User);
-        if (playlist.AuthorId != userId) return Forbid();
-
-        var track = playlist.Musics.FirstOrDefault(t => t.Id == musicId);
-        if (track != null)
-        {
-            playlist.Musics.Remove(track);
-            await _context.SaveChangesAsync();
-        }
-
-        return Ok(playlist);
     }
 }

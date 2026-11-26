@@ -16,6 +16,40 @@ builder.Services.AddControllers()
     });
 builder.Services.AddScoped<ArranjoFacil.API.Services.TokenService>();
 builder.Services.AddHttpClient<ArranjoFacil.API.Services.IEmailService, ArranjoFacil.API.Services.BrevoEmailService>();
+builder.Services.AddScoped<ArranjoFacil.API.Services.ModerationService>();
+
+// Rate limiting (anti-bot / anti-spam)
+// "auth": login, cadastro e recuperação de senha — por IP
+// "write": criação/edição de conteúdo, favoritos, denúncias — por usuário (ou IP)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (ctx, ct) =>
+    {
+        ctx.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
+        await ctx.HttpContext.Response.WriteAsync("Muitas requisições. Aguarde um pouco e tente novamente.", ct);
+    };
+
+    static string ClientKey(HttpContext ctx) =>
+        ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? ctx.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+        ?? ctx.Connection.RemoteIpAddress?.ToString()
+        ?? "unknown";
+
+    options.AddPolicy("auth", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        ClientKey(ctx), _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+        }));
+
+    options.AddPolicy("write", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        ClientKey(ctx), _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+        }));
+});
 
 // Swagger
 builder.Services.AddSwaggerGen(c =>
@@ -120,6 +154,29 @@ app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Usuário banido com token ainda válido não consegue criar/alterar nada
+app.Use(async (ctx, next) =>
+{
+    if (!HttpMethods.IsGet(ctx.Request.Method) && ctx.User.Identity?.IsAuthenticated == true)
+    {
+        var uid = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (uid != null)
+        {
+            var db = ctx.RequestServices.GetRequiredService<ApplicationDbContext>();
+            var banned = await db.Users.AnyAsync(u => u.Id == uid && u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > DateTimeOffset.UtcNow);
+            if (banned)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsync("Conta suspensa.");
+                return;
+            }
+        }
+    }
+    await next();
+});
+
+app.UseRateLimiter();
+
 app.MapControllers();
 
 // Apply Migrations
@@ -127,6 +184,20 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     db.Database.Migrate();
+
+    // Garante o papel Admin e promove os emails listados em "Admin:Emails"
+    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+    if (!await roleManager.RoleExistsAsync(Roles.Admin))
+        await roleManager.CreateAsync(new IdentityRole(Roles.Admin));
+
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+    var adminEmails = builder.Configuration.GetSection("Admin:Emails").Get<string[]>() ?? Array.Empty<string>();
+    foreach (var email in adminEmails.Where(e => !string.IsNullOrWhiteSpace(e)))
+    {
+        var adminUser = await userManager.FindByEmailAsync(email);
+        if (adminUser != null && !await userManager.IsInRoleAsync(adminUser, Roles.Admin))
+            await userManager.AddToRoleAsync(adminUser, Roles.Admin);
+    }
 }
 
 app.Run();

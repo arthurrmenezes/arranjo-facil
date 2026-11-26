@@ -30,6 +30,10 @@ public class Music
     public int Favorites { get; set; }
     public int Views { get; set; }
 
+    // Moderação: oculta do público sem apagar
+    public bool IsHidden { get; set; }
+    public string? HiddenReason { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

@@ -12,6 +12,16 @@ public class ApplicationUser : IdentityUser
     public DateTime? RefreshTokenExpiryTime { get; set; }
     public DateTime? LastUsernameChangeDate { get; set; }
 
+    // Atividade
+    public DateTime? LastLoginAt { get; set; }
+    public DateTime? LastSeenAt { get; set; }
+
+    // Moderação
+    public DateTime? AcceptedTermsAt { get; set; }
+    public string? BanReason { get; set; }
+    public DateTime? BannedAt { get; set; }
+    public int Warnings { get; set; }
+
     // Navigation properties
     public virtual ICollection<Music> Musics { get; set; } = new List<Music>();
     public virtual ICollection<Playlist> Playlists { get; set; } = new List<Playlist>();

@@ -25,6 +25,16 @@ import { PlaylistPerformanceMode } from './pages/PlaylistPerformanceMode';
 import { useStore } from './store/useStore';
 import { ToastProvider } from './components/ui/Toast';
 import { PrivateRoute } from './components/auth/PrivateRoute';
+import { AdminRoute } from './components/auth/AdminRoute';
+import { AdminLayout } from './pages/admin/AdminLayout';
+import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { AdminUsers } from './pages/admin/AdminUsers';
+import { AdminMusics } from './pages/admin/AdminMusics';
+import { AdminMusicEditor } from './pages/admin/AdminMusicEditor';
+import { AdminPlaylists } from './pages/admin/AdminPlaylists';
+import { AdminReports } from './pages/admin/AdminReports';
+import { AdminLogs } from './pages/admin/AdminLogs';
+import { Policies } from './pages/Policies';
 
 function App() {
   const { isAuthenticated, checkAuth } = useStore(); // Destructured checkAuth
@@ -39,6 +49,8 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/search" element={<SearchResults />} />
+          <Route path="/politicas" element={<Navigate to="/politicas/diretrizes" replace />} />
+          <Route path="/politicas/:tab" element={<Policies />} />
 
           {/* Auth */}
           <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/" />} />
@@ -64,6 +76,20 @@ function App() {
             <Route path="/users/:id/following" element={<UserConnections />} />
             <Route path="/users/:id/followers" element={<UserConnections />} />
             <Route path="/settings" element={<Settings />} />
+          </Route>
+
+          {/* Admin */}
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminDashboard />} />
+              <Route path="users" element={<AdminUsers />} />
+              <Route path="musics" element={<AdminMusics />} />
+              <Route path="musics/new" element={<AdminMusicEditor />} />
+              <Route path="musics/:id" element={<AdminMusicEditor />} />
+              <Route path="playlists" element={<AdminPlaylists />} />
+              <Route path="reports" element={<AdminReports />} />
+              <Route path="logs" element={<AdminLogs />} />
+            </Route>
           </Route>
 
           {/* Public Routes */}

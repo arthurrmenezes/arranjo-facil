@@ -41,6 +41,8 @@ interface AppState {
     addToPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
     removeFromPlaylist: (playlistId: string, cifraId: string) => Promise<void>;
     deletePlaylist: (id: string) => Promise<void>;
+    reorderPlaylist: (playlistId: string, musicIds: string[]) => Promise<void>;
+    setTrackKey: (playlistId: string, musicId: string, key: string | null) => Promise<void>;
     toggleFavoritePlaylist: (playlistId: string) => Promise<void>;
     // User Actions
     updateProfile: (data: Partial<User>) => Promise<void>;
@@ -317,6 +319,32 @@ export const useStore = create<AppState>((set, get) => ({
             console.error('Error removing from playlist:', error);
             throw error;
         }
+    },
+    reorderPlaylist: async (playlistId: string, musicIds: string[]) => {
+        // Atualização otimista: reordena localmente e confirma com o servidor
+        set((state) => ({
+            playlists: state.playlists.map(p => p.id !== playlistId ? p : {
+                ...p,
+                musics: musicIds.map(id => p.musics?.find(m => m.id === id)).filter(Boolean) as Cifra[],
+            })
+        }));
+        try {
+            const response = await api.put(`/playlists/${playlistId}/order`, { musicIds });
+            set((state) => ({ playlists: state.playlists.map(p => p.id === playlistId ? response.data : p) }));
+        } catch (error) {
+            console.error("Error reordering playlist:", error);
+            await get().fetchPlaylist(playlistId);
+            throw error;
+        }
+    },
+    setTrackKey: async (playlistId: string, musicId: string, key: string | null) => {
+        await api.put(`/playlists/${playlistId}/musics/${musicId}/key`, { key });
+        set((state) => ({
+            playlists: state.playlists.map(p => p.id !== playlistId ? p : {
+                ...p,
+                musics: p.musics?.map(m => m.id === musicId ? { ...m, playlistKey: key } : m),
+            })
+        }));
     },
     deletePlaylist: async (id: string) => {
         try {

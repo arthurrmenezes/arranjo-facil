@@ -34,11 +34,12 @@ export const PlaylistPerformanceMode = () => {
     const scrollAccumulator = useRef(0);
 
     // Reset state when changing songs
+    // Começa no tom definido para esta playlist (ou no original)
     useEffect(() => {
-        setTranspose(0);
+        setTranspose(cifra?.playlistKey ? getSemitoneDifference(cifra.originalKey, cifra.playlistKey) : 0);
         setIsPlaying(false);
         window.scrollTo(0, 0);
-    }, [currentIndex]);
+    }, [currentIndex, cifra?.id, cifra?.playlistKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleKeySelect = (targetKey: string) => {
         if (!cifra) return;
@@ -88,7 +89,7 @@ export const PlaylistPerformanceMode = () => {
     }, [isPlaying]);
 
     const handleNext = () => {
-        if (playlist && currentIndex < (playlist.musics?.length || 0) - 1) {
+        if (playlist && currentIndex < (playlist.musicsCount ?? playlist.musics?.length ?? 0) - 1) {
             setCurrentIndex(prev => prev + 1);
         }
     };
@@ -116,7 +117,7 @@ export const PlaylistPerformanceMode = () => {
                     <div>
                         <h1 className="text-xl font-bold leading-tight">{cifra.title}</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            {cifra.artist} • {currentIndex + 1}/{(playlist.musics?.length || 0)}
+                            {cifra.artist} • {currentIndex + 1}/{(playlist.musicsCount ?? playlist.musics?.length ?? 0)}
                         </p>
                     </div>
                 </div>
@@ -136,7 +137,7 @@ export const PlaylistPerformanceMode = () => {
                             variant="ghost"
                             size="icon"
                             onClick={handleNext}
-                            disabled={currentIndex === (playlist.musics?.length || 0) - 1}
+                            disabled={currentIndex === (playlist.musicsCount ?? playlist.musics?.length ?? 0) - 1}
                         >
                             <SkipForward className="h-5 w-5" />
                         </Button>

@@ -124,7 +124,7 @@ export const SearchResults = () => {
                                                             {playlist.title}
                                                         </h3>
                                                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                                                            por {playlist.author?.name} • {playlist.musics?.length || 0} músicas
+                                                            por {playlist.author?.name} • {playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas
                                                         </p>
                                                     </div>
                                                 </div>

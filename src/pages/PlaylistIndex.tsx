@@ -166,7 +166,7 @@ export const PlaylistIndex = () => {
                                         )}
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3">
                                             <span className="text-white text-xs font-medium flex items-center gap-1.5">
-                                                <Music className="h-3 w-3" /> {playlist.musics?.length || 0} músicas
+                                                <Music className="h-3 w-3" /> {playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas
                                             </span>
                                         </div>
                                     </div>

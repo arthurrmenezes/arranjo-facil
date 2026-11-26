@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Heart, Share2, Edit, Play, Minus, Plus, ListMusic, Lock } from 'lucide-react';
+import { ReportButton } from '../components/moderation/ReportButton';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
 import { Button } from '../components/ui/Button';
@@ -87,6 +88,13 @@ export const CifraView = () => {
     return (
         <Layout>
             <div className="max-w-4xl mx-auto space-y-6">
+                {cifra.isHidden && (
+                    <div className="p-4 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-900 text-sm dark:bg-yellow-900/20 dark:border-yellow-800 dark:text-yellow-200">
+                        <strong>Esta cifra está oculta para o público pela moderação.</strong>
+                        {cifra.hiddenReason && <> Motivo: {cifra.hiddenReason}.</>}{' '}
+                        Veja as <Link to="/politicas/diretrizes" className="underline">Diretrizes da Comunidade</Link>.
+                    </div>
+                )}
                 {/* Header */}
                 <div className="flex flex-col md:flex-row justify-between gap-4 border-b border-gray-100 dark:border-dark-border pb-4">
                     <div className="flex-1">
@@ -134,6 +142,7 @@ export const CifraView = () => {
                             </Button>
                         </div>
                         <div className="flex flex-wrap gap-2 justify-end">
+                            {!isOwner && <ReportButton targetType="music" targetId={cifra.id} />}
                             {isOwner && (
                                 <Link to={`/cifras/${cifra.id}/edit`}>
                                     <Button variant="secondary" size="sm" leftIcon={<Edit className="h-4 w-4" />}>

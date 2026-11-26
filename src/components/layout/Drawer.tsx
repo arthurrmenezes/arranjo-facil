@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { X, Home, Search, ListMusic, FileText, User, Settings, LogOut, Music } from 'lucide-react';
+import { X, Home, Search, ListMusic, FileText, User, Settings, LogOut, Music, Shield } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Button } from '../ui/Button';
 import { Avatar } from '../ui/Avatar';
@@ -101,6 +101,15 @@ export const Drawer = ({ isOpen, onClose }: MobileDrawerProps) => {
                                 >
                                     <Settings className="h-5 w-5" /> Configurações
                                 </Link>
+                                {currentUser?.role === 'admin' && (
+                                    <Link
+                                        to="/admin"
+                                        className="flex items-center gap-3 px-4 py-3 text-primary-700 hover:bg-gray-50 rounded-lg dark:text-primary-300 dark:hover:bg-white/5"
+                                        onClick={onClose}
+                                    >
+                                        <Shield className="h-5 w-5" /> Painel Admin
+                                    </Link>
+                                )}
                                 <button
                                     onClick={() => {
                                         logout();

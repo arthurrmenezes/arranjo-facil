@@ -73,11 +73,20 @@ namespace ArranjoFacil.API.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("AcceptedTermsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
 
                     b.Property<string>("Avatar")
                         .HasColumnType("text");
+
+                    b.Property<string>("BanReason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("BannedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Bio")
                         .HasColumnType("text");
@@ -95,6 +104,12 @@ namespace ArranjoFacil.API.Migrations
 
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("LastUsernameChangeDate")
                         .HasColumnType("timestamp with time zone");
@@ -142,7 +157,14 @@ namespace ArranjoFacil.API.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<int>("Warnings")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("LastSeenAt");
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
@@ -152,6 +174,50 @@ namespace ArranjoFacil.API.Migrations
                         .HasDatabaseName("UserNameIndex");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("ArranjoFacil.API.Models.ModerationLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("AdminId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("AdminName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TargetLabel")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("ModerationLogs");
                 });
 
             modelBuilder.Entity("ArranjoFacil.API.Models.Music", b =>
@@ -181,6 +247,12 @@ namespace ArranjoFacil.API.Migrations
 
                     b.Property<int>("Favorites")
                         .HasColumnType("integer");
+
+                    b.Property<string>("HiddenReason")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Likes")
                         .HasColumnType("integer");
@@ -215,7 +287,36 @@ namespace ArranjoFacil.API.Migrations
 
                     b.HasIndex("AuthorId");
 
+                    b.HasIndex("CreatedAt");
+
                     b.ToTable("Musics");
+                });
+
+            modelBuilder.Entity("ArranjoFacil.API.Models.MusicView", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("MusicId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ViewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ViewerKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ViewedAt");
+
+                    b.HasIndex("MusicId", "ViewerKey", "ViewedAt");
+
+                    b.ToTable("MusicViews");
                 });
 
             modelBuilder.Entity("ArranjoFacil.API.Models.Playlist", b =>
@@ -240,6 +341,12 @@ namespace ArranjoFacil.API.Migrations
                     b.Property<int>("Favorites")
                         .HasColumnType("integer");
 
+                    b.Property<string>("HiddenReason")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Likes")
                         .HasColumnType("integer");
 
@@ -259,6 +366,85 @@ namespace ArranjoFacil.API.Migrations
                     b.HasIndex("AuthorId");
 
                     b.ToTable("Playlists");
+                });
+
+            modelBuilder.Entity("ArranjoFacil.API.Models.PlaylistTrack", b =>
+                {
+                    b.Property<Guid>("MusicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MusicsId");
+
+                    b.Property<Guid>("PlaylistId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("PlaylistsId");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.HasKey("MusicId", "PlaylistId");
+
+                    b.HasIndex("PlaylistId", "Position");
+
+                    b.ToTable("PlaylistTracks", (string)null);
+                });
+
+            modelBuilder.Entity("ArranjoFacil.API.Models.Report", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReporterId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResolvedById")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReporterId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("TargetType", "TargetId");
+
+                    b.ToTable("Reports");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -393,21 +579,6 @@ namespace ArranjoFacil.API.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("MusicPlaylist", b =>
-                {
-                    b.Property<Guid>("MusicsId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("PlaylistsId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("MusicsId", "PlaylistsId");
-
-                    b.HasIndex("PlaylistsId");
-
-                    b.ToTable("PlaylistTracks", (string)null);
-                });
-
             modelBuilder.Entity("ApplicationUserApplicationUser", b =>
                 {
                     b.HasOne("ArranjoFacil.API.Models.ApplicationUser", null)
@@ -464,6 +635,15 @@ namespace ArranjoFacil.API.Migrations
                     b.Navigation("Author");
                 });
 
+            modelBuilder.Entity("ArranjoFacil.API.Models.MusicView", b =>
+                {
+                    b.HasOne("ArranjoFacil.API.Models.Music", null)
+                        .WithMany()
+                        .HasForeignKey("MusicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ArranjoFacil.API.Models.Playlist", b =>
                 {
                     b.HasOne("ArranjoFacil.API.Models.ApplicationUser", "Author")
@@ -473,6 +653,35 @@ namespace ArranjoFacil.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Author");
+                });
+
+            modelBuilder.Entity("ArranjoFacil.API.Models.PlaylistTrack", b =>
+                {
+                    b.HasOne("ArranjoFacil.API.Models.Music", "Music")
+                        .WithMany()
+                        .HasForeignKey("MusicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ArranjoFacil.API.Models.Playlist", "Playlist")
+                        .WithMany("Tracks")
+                        .HasForeignKey("PlaylistId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Music");
+
+                    b.Navigation("Playlist");
+                });
+
+            modelBuilder.Entity("ArranjoFacil.API.Models.Report", b =>
+                {
+                    b.HasOne("ArranjoFacil.API.Models.ApplicationUser", "Reporter")
+                        .WithMany()
+                        .HasForeignKey("ReporterId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Reporter");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -526,26 +735,16 @@ namespace ArranjoFacil.API.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("MusicPlaylist", b =>
-                {
-                    b.HasOne("ArranjoFacil.API.Models.Music", null)
-                        .WithMany()
-                        .HasForeignKey("MusicsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("ArranjoFacil.API.Models.Playlist", null)
-                        .WithMany()
-                        .HasForeignKey("PlaylistsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("ArranjoFacil.API.Models.ApplicationUser", b =>
                 {
                     b.Navigation("Musics");
 
                     b.Navigation("Playlists");
+                });
+
+            modelBuilder.Entity("ArranjoFacil.API.Models.Playlist", b =>
+                {
+                    b.Navigation("Tracks");
                 });
 #pragma warning restore 612, 618
         }

@@ -6,6 +6,9 @@ public class RegisterDto
     public string Email { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
+    public bool AcceptTerms { get; set; }
+    /// <summary>Honeypot anti-bot: deve vir vazio.</summary>
+    public string? Website { get; set; }
 }
 
 public class LoginDto
@@ -33,6 +36,7 @@ public class UserDto
     public int Followers { get; set; }
     public int Following { get; set; }
     public bool IsFollowing { get; set; }
+    public string Role { get; set; } = "user";
 }
 
 public class RefreshTokenDto

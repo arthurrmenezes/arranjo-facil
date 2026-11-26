@@ -43,7 +43,7 @@ export const TopPlaylists = () => {
                                         <div className="flex items-center gap-2 text-xs text-gray-500">
                                             <span className="truncate max-w-[100px]">por {playlist.author?.name}</span>
                                             <span>•</span>
-                                            <span>{playlist.musics?.length || 0} músicas</span>
+                                            <span>{playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas</span>
                                         </div>
                                     </div>
                                 </div>

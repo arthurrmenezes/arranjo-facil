@@ -32,6 +32,11 @@ export interface Cifra {
     likes: number;
     favorites: number;
     views: number;
+    isHidden?: boolean;
+    hiddenReason?: string;
+    /** Só quando a música vem dentro de uma playlist */
+    position?: number;
+    playlistKey?: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -44,6 +49,8 @@ export interface Playlist {
     authorId: string;
     author?: User;
     musics?: Cifra[];
+    musicsCount?: number;
+    musicIds?: string[];
     visibility: 'public' | 'private';
     favorites: number;
     favoritedBy?: User[];

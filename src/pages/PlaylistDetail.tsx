@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Play, Trash2, Plus, Edit2, Heart, Search, Share2 } from 'lucide-react';
+import { Play, Trash2, Plus, Edit2, Heart, Search, Share2, ChevronUp, ChevronDown } from 'lucide-react';
+import { KEYS } from '../lib/constants';
+import { ReportButton } from '../components/moderation/ReportButton';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
 import { Button } from '../components/ui/Button';
@@ -15,7 +17,7 @@ import type { Cifra } from '../types';
 export const PlaylistDetail = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { playlists, fetchPlaylist, currentUser, removeFromPlaylist, updatePlaylist, toggleFavoritePlaylist, addToPlaylist } = useStore();
+    const { playlists, fetchPlaylist, currentUser, removeFromPlaylist, updatePlaylist, toggleFavoritePlaylist, addToPlaylist, reorderPlaylist, setTrackKey } = useStore();
     const { toast } = useToast();
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -92,6 +94,29 @@ export const PlaylistDetail = () => {
         if (id) {
             removeFromPlaylist(id, cifraId);
             toast('Música removida da playlist', 'success');
+        }
+    };
+
+    const handleMove = async (index: number, delta: number) => {
+        if (!id) return;
+        const ids = playlistCifras.map(c => c.id);
+        const target = index + delta;
+        if (target < 0 || target >= ids.length) return;
+        [ids[index], ids[target]] = [ids[target], ids[index]];
+        try {
+            await reorderPlaylist(id, ids);
+        } catch {
+            toast('Erro ao reordenar', 'error');
+        }
+    };
+
+    const handleSetKey = async (musicId: string, key: string | null) => {
+        if (!id) return;
+        try {
+            await setTrackKey(id, musicId, key);
+            toast(key ? `Tom definido para ${key}` : 'Voltou ao tom original', 'success');
+        } catch {
+            toast('Erro ao alterar o tom', 'error');
         }
     };
 
@@ -188,6 +213,7 @@ export const PlaylistDetail = () => {
                                     >
                                         Compartilhar
                                     </Button>
+                                    {!isOwner && <ReportButton targetType="playlist" targetId={playlist.id} />}
                                     {isOwner && (
                                         <Button
                                             variant="secondary"
@@ -217,7 +243,7 @@ export const PlaylistDetail = () => {
                                 </span>
                             </div>
                             <span className="text-gray-300 dark:text-gray-600">•</span>
-                            <span className="text-sm text-gray-500">{playlist.musics?.length || 0} músicas</span>
+                            <span className="text-sm text-gray-500">{playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas</span>
                             {playlist.visibility === 'private' && (
                                 <>
                                     <span className="text-gray-300 dark:text-gray-600">•</span>
@@ -261,8 +287,30 @@ export const PlaylistDetail = () => {
                         </div>
                     ) : (
                         playlistCifras.map((cifra, index) => (
-                            <Card key={cifra.id} className="flex items-center p-4 gap-4 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                                <span className="text-gray-400 font-mono w-6 text-center">{index + 1}</span>
+                            <Card key={cifra.id} className="flex items-center p-4 gap-3 sm:gap-4 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                                {isOwner ? (
+                                    <div className="flex flex-col items-center -my-2">
+                                        <button
+                                            className="p-0.5 text-gray-400 hover:text-primary-600 disabled:opacity-20"
+                                            disabled={index === 0}
+                                            onClick={() => handleMove(index, -1)}
+                                            aria-label="Mover para cima"
+                                        >
+                                            <ChevronUp className="h-4 w-4" />
+                                        </button>
+                                        <span className="text-gray-400 font-mono text-sm w-6 text-center">{index + 1}</span>
+                                        <button
+                                            className="p-0.5 text-gray-400 hover:text-primary-600 disabled:opacity-20"
+                                            disabled={index === playlistCifras.length - 1}
+                                            onClick={() => handleMove(index, 1)}
+                                            aria-label="Mover para baixo"
+                                        >
+                                            <ChevronDown className="h-4 w-4" />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <span className="text-gray-400 font-mono w-6 text-center">{index + 1}</span>
+                                )}
 
                                 <div className="flex-1 min-w-0">
                                     <Link to={`/cifras/${cifra.id}`} className="block group">
@@ -274,9 +322,23 @@ export const PlaylistDetail = () => {
                                 </div>
 
                                 <div className="flex items-center gap-4">
-                                    <span className="text-xs font-bold bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded text-gray-600 dark:text-gray-400">
-                                        Tom: {cifra.originalKey}
-                                    </span>
+                                    {isOwner ? (
+                                        <label className="flex items-center gap-1 text-xs font-bold bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded text-gray-600 dark:text-gray-400" title="Tom para tocar nesta playlist">
+                                            Tom:
+                                            <select
+                                                className="bg-transparent font-bold focus:outline-none cursor-pointer"
+                                                value={cifra.playlistKey ?? ''}
+                                                onChange={(e) => handleSetKey(cifra.id, e.target.value || null)}
+                                            >
+                                                <option value="">{cifra.originalKey} (original)</option>
+                                                {KEYS.filter(k => k !== cifra.originalKey).map(k => <option key={k} value={k}>{k}</option>)}
+                                            </select>
+                                        </label>
+                                    ) : (
+                                        <span className="text-xs font-bold bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded text-gray-600 dark:text-gray-400">
+                                            Tom: {cifra.playlistKey || cifra.originalKey}
+                                        </span>
+                                    )}
 
                                     {isOwner && (
                                         <Button

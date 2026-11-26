@@ -31,4 +31,10 @@ public class Playlist
     public virtual ICollection<Music> Musics { get; set; } = new List<Music>();
     public virtual ICollection<ApplicationUser> FavoritedBy { get; set; } = new List<ApplicationUser>();
     public int Favorites { get; set; }
+
+    // Moderação: oculta do público sem apagar
+    public bool IsHidden { get; set; }
+    public string? HiddenReason { get; set; }
+
+    public virtual ICollection<PlaylistTrack> Tracks { get; set; } = new List<PlaylistTrack>();
 }

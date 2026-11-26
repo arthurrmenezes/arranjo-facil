@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Menu, Music, User as UserIcon, LogOut, Settings, ListMusic, FileText } from 'lucide-react';
+import { Search, Menu, Music, User as UserIcon, LogOut, Settings, ListMusic, FileText, Shield } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Avatar } from '../ui/Avatar';
@@ -116,6 +116,15 @@ export const Header = () => {
                                             >
                                                 <Settings className="h-4 w-4" /> Configurações
                                             </Link>
+                                            {currentUser?.role === 'admin' && (
+                                                <Link
+                                                    to="/admin"
+                                                    className="flex items-center gap-2 px-4 py-2 text-sm text-primary-700 hover:bg-gray-50 dark:text-primary-300 dark:hover:bg-white/5"
+                                                    onClick={() => setIsProfileMenuOpen(false)}
+                                                >
+                                                    <Shield className="h-4 w-4" /> Painel Admin
+                                                </Link>
+                                            )}
 
                                             <div className="border-t border-gray-100 dark:border-dark-border mt-2 pt-2">
                                                 <button
