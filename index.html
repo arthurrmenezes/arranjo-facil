@@ -1,11 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
 
 <head>
   <meta charset="UTF-8" />
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Aplica o tema antes de desenhar a página (evita piscar claro). Padrão: escuro. -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("theme") || "dark";
+        if (t === "system") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        if (t === "dark") document.documentElement.classList.add("dark");
+      } catch (e) { document.documentElement.classList.add("dark"); }
+    })();
+  </script>
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="Suas cifras, arranjos e repertórios em qualquer lugar. Troque o tom, monte playlists e toque no modo palco." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <title>Arranjo Fácil</title>
 </head>
 

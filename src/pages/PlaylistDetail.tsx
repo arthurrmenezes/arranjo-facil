@@ -1,7 +1,9 @@
+import { mediaUrl, profilePath } from '../lib/media';
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Play, Trash2, Plus, Edit2, Heart, Search, Share2, ChevronUp, ChevronDown } from 'lucide-react';
 import { KEYS } from '../lib/constants';
+import { ImageUpload } from '../components/ui/ImageUpload';
 import { ReportButton } from '../components/moderation/ReportButton';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
@@ -120,6 +122,16 @@ export const PlaylistDetail = () => {
         }
     };
 
+    const handleCoverChange = async (url: string | null) => {
+        if (!id || !playlist) return;
+        try {
+            await updatePlaylist(id, { title: playlist.title, description: playlist.description, visibility: playlist.visibility, cover: url ?? '' });
+            toast(url ? 'Capa atualizada!' : 'Capa removida', 'success');
+        } catch {
+            toast('Erro ao salvar a capa', 'error');
+        }
+    };
+
     const handleUpdatePlaylist = async () => {
         if (!editTitle.trim() || !id) return;
 
@@ -182,15 +194,25 @@ export const PlaylistDetail = () => {
             <div className="max-w-4xl mx-auto space-y-8">
                 {/* Header */}
                 <div className="flex flex-col md:flex-row gap-6 items-start">
+                    {isOwner ? (
+                        <ImageUpload
+                            kind="cover"
+                            value={playlist.cover}
+                            onChange={handleCoverChange}
+                            placeholder={<span className="text-6xl">🎵</span>}
+                            className="w-full md:w-64 aspect-square flex-shrink-0"
+                        />
+                    ) : (
                     <div className="w-full md:w-64 aspect-square bg-gray-100 dark:bg-gray-800 rounded-xl overflow-hidden flex-shrink-0">
                         {playlist.cover ? (
-                            <img src={playlist.cover} alt={playlist.title} className="w-full h-full object-cover" />
+                            <img src={mediaUrl(playlist.cover)} alt={playlist.title} className="w-full h-full object-cover" />
                         ) : (
                             <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-100 to-secondary-100 dark:from-primary-900/20 dark:to-secondary-900/20">
                                 <span className="text-6xl">🎵</span>
                             </div>
                         )}
                     </div>
+                    )}
 
                     <div className="flex-1 space-y-4">
                         <div>
@@ -235,7 +257,7 @@ export const PlaylistDetail = () => {
                                 <span className="text-sm font-medium">
                                     Criado por{' '}
                                     <Link
-                                        to={`/users/${playlist.authorId}`}
+                                        to={profilePath(author, playlist.authorId)}
                                         className="hover:underline hover:text-primary-600 transition-colors"
                                     >
                                         {author?.name || 'Usuário'}

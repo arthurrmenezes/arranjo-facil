@@ -1,101 +1,107 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Music, Filter } from 'lucide-react';
-import { useStore } from '../store/useStore';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Flame, Trophy } from 'lucide-react';
+import api from '../services/api';
+import type { Cifra } from '../types';
 import { Layout } from '../components/layout/Layout';
-import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
+import { KeyChip } from '../components/ui/KeyChip';
+import { CATEGORIES } from '../lib/constants';
+import { cn } from '../lib/utils';
 
-const CATEGORIES = [
-    "Todas",
-    "Sertanejo",
-    "Gospel",
-    "MPB",
-    "Rock",
-    "Pop",
-    "Pagode",
-    "Samba",
-    "Forró",
-    "Outros"
-];
+/** Cores do pódio: ouro, prata e bronze. */
+const PODIUM = ['text-amber-500 dark:text-amber-400', 'text-slate-400 dark:text-slate-300', 'text-orange-700 dark:text-orange-500'];
+
+const TABS = [
+    { id: 'alta', label: 'Em alta', icon: Flame, period: 'trending', hint: 'Mais vistas recentemente' },
+    { id: 'todos', label: 'Todos os tempos', icon: Trophy, period: 'all', hint: 'Total de visualizações desde a publicação' },
+] as const;
 
 export const TopCifras = () => {
-    const { fetchCifras, cifras, isLoading } = useStore();
-    const [selectedCategory, setSelectedCategory] = useState("Todas");
+    const [params, setParams] = useSearchParams();
+    const tab = TABS.find(t => t.id === params.get('periodo')) ?? TABS[0];
+    const [category, setCategory] = useState('Todas');
+    const [items, setItems] = useState<Cifra[] | null>(null);
 
     useEffect(() => {
-        fetchCifras({
-            limit: 100,
-            sort: 'popular',
-            category: selectedCategory === "Todas" ? undefined : selectedCategory
-        });
-    }, [fetchCifras, selectedCategory]);
+        let alive = true;
+        setItems(null);
+        api.get<Cifra[]>('/musics/top', { params: { period: tab.period, category: category === 'Todas' ? undefined : category, limit: 100 } })
+            .then(r => alive && setItems(r.data))
+            .catch(() => alive && setItems([]));
+        return () => { alive = false; };
+    }, [tab.period, category]);
 
     return (
         <Layout>
-            <div className="container mx-auto px-4 py-8">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-                            <Music className="h-8 w-8 text-primary-500" />
-                            Top 100 Cifras
-                        </h1>
-                        <p className="text-gray-500 dark:text-gray-400 mt-2">
-                            As músicas mais tocadas da comunidade
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 no-scrollbar">
-                        <Filter className="h-5 w-5 text-gray-400 mr-2 flex-shrink-0" />
-                        {CATEGORIES.map((category) => (
-                            <Button
-                                key={category}
-                                variant={selectedCategory === category ? 'primary' : 'outline'}
-                                size="sm"
-                                onClick={() => setSelectedCategory(category)}
-                                className="whitespace-nowrap"
-                            >
-                                {category}
-                            </Button>
-                        ))}
-                    </div>
+            <div className="max-w-5xl mx-auto space-y-6">
+                <div>
+                    <p className="eyebrow">Ranking da comunidade</p>
+                    <h1 className="text-3xl md:text-4xl font-extrabold mt-1">Top 100 Cifras</h1>
                 </div>
 
-                {isLoading ? (
-                    <div className="flex justify-center py-20">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500"></div>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {cifras.map((cifra, index) => (
-                            <Link key={cifra.id} to={`/cifras/${cifra.id}`} className="block group">
-                                <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:border-primary-200 dark:hover:border-primary-800 hover:-translate-y-0.5">
-                                    <span className={`text-2xl font-bold w-8 text-center ${index < 3 ? 'text-primary-500' : 'text-gray-300 dark:text-gray-600'}`}>
-                                        {index + 1}
-                                    </span>
-                                    <div className="flex-1 min-w-0">
-                                        <h4 className="font-bold text-gray-900 dark:text-white truncate group-hover:text-primary-600 transition-colors">
-                                            {cifra.title}
-                                        </h4>
-                                        <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
-                                            {cifra.artist}
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-col items-end gap-1">
-                                        <Badge variant="secondary" className="text-xs font-mono">
-                                            Tom: {cifra.originalKey}
-                                        </Badge>
-                                        {cifra.category && (
-                                            <span className="text-[10px] text-gray-400 uppercase font-bold tracking-wider">
-                                                {cifra.category}
-                                            </span>
-                                        )}
-                                    </div>
+                {/* Abas */}
+                <div className="flex gap-2" role="tablist">
+                    {TABS.map(t => (
+                        <button
+                            key={t.id}
+                            role="tab"
+                            aria-selected={tab.id === t.id}
+                            onClick={() => setParams(t.id === 'alta' ? {} : { periodo: t.id }, { replace: true })}
+                            className={cn(
+                                'inline-flex items-center gap-2 px-4 h-10 rounded-full text-sm font-semibold transition-colors',
+                                tab.id === t.id
+                                    ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900'
+                                    : 'bg-white/80 border border-gray-200 text-gray-600 hover:bg-gray-50 dark:bg-white/5 dark:border-dark-border dark:text-gray-300'
+                            )}
+                        >
+                            <t.icon className="h-4 w-4" /> {t.label}
+                        </button>
+                    ))}
+                </div>
+
+                {/* Categorias */}
+                <div className="scroll-row !pb-1">
+                    {['Todas', ...CATEGORIES].map(c => (
+                        <button
+                            key={c}
+                            onClick={() => setCategory(c)}
+                            className={cn(
+                                'shrink-0 px-3 h-8 rounded-full text-xs font-medium border transition-colors',
+                                category === c
+                                    ? 'bg-primary-600 border-primary-600 text-white'
+                                    : 'border-gray-200 text-gray-600 hover:border-primary-300 dark:border-dark-border dark:text-gray-300'
+                            )}
+                        >
+                            {c}
+                        </button>
+                    ))}
+                </div>
+
+                <p className="text-sm text-gray-500">{tab.hint}</p>
+
+                <ol className="surface divide-y divide-gray-100 dark:divide-dark-border overflow-hidden">
+                    {items === null && Array.from({ length: 8 }).map((_, i) => (
+                        <li key={i} className="p-4"><div className="h-10 rounded-xl bg-gray-200/60 dark:bg-white/5 animate-pulse" /></li>
+                    ))}
+                    {items?.length === 0 && <li className="p-10 text-center text-gray-500">Nenhuma cifra nesta categoria ainda.</li>}
+                    {items?.map((cifra, index) => (
+                        <li key={cifra.id}>
+                            <Link to={`/cifras/${cifra.id}`} className="group flex items-center gap-4 px-4 py-3.5 hover:bg-primary-50/60 dark:hover:bg-white/5 transition-colors">
+                                <span className={cn('font-display text-2xl font-bold w-9 text-center tabular-nums shrink-0', PODIUM[index] ?? 'text-gray-300 dark:text-gray-600')}>
+                                    {index + 1}
+                                </span>
+                                <div className="flex-1 min-w-0">
+                                    <p className="font-semibold truncate group-hover:text-primary-700 dark:group-hover:text-primary-300">{cifra.title}</p>
+                                    <p className="text-sm text-gray-500 truncate">{cifra.artist} · {cifra.category}</p>
                                 </div>
+                                {tab.period === 'all' && (
+                                    <span className="hidden sm:block text-xs text-gray-400 tabular-nums shrink-0">{cifra.views.toLocaleString('pt-BR')} visualizações</span>
+                                )}
+                                <KeyChip value={cifra.originalKey} />
                             </Link>
-                        ))}
-                    </div>
-                )}
+                        </li>
+                    ))}
+                </ol>
             </div>
         </Layout>
     );

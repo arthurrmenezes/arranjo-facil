@@ -16,6 +16,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Report> Reports { get; set; }
     public DbSet<MusicView> MusicViews { get; set; }
     public DbSet<ModerationLog> ModerationLogs { get; set; }
+    public DbSet<StoredImage> Images { get; set; }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -68,6 +69,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         });
 
         builder.Entity<ModerationLog>().HasIndex(l => l.CreatedAt);
+        builder.Entity<StoredImage>(e => { e.ToTable("Images"); e.HasIndex(i => new { i.OwnerId, i.CreatedAt }); });
         builder.Entity<ApplicationUser>().HasIndex(u => u.CreatedAt);
         builder.Entity<ApplicationUser>().HasIndex(u => u.LastSeenAt);
         builder.Entity<Music>().HasIndex(m => m.CreatedAt);

@@ -1,10 +1,60 @@
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
+/* Modo escuro controlado pela classe .dark no <html> (botão no cabeçalho) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
+  /* Fundo limpo quase branco, texto quase preto e um único acento (teal) */
   body {
-    @apply bg-gray-50 text-gray-900 antialiased dark:bg-dark-bg dark:text-gray-100;
+    @apply text-[#0f1412] antialiased dark:bg-dark-bg dark:text-gray-100;
+    background-color: #fafaf9;
+    font-feature-settings: "ss01", "cv11";
   }
+  .dark body { background-color: #09090b; color-scheme: dark; }
+
+  h1, h2, h3 {
+    @apply font-display tracking-[-0.03em];
+  }
+}
+
+/* Movimento: blocos sobem ao entrar na tela, faixa de músicas rolando, objetos flutuando */
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes float-soft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+
+.reveal { opacity: 0; transform: translateY(18px); }
+.reveal.is-in { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0ms); }
+.marquee-track { animation: marquee 40s linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+.float-soft { animation: float-soft 6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+  .reveal.is-in, .marquee-track, .float-soft { animation: none; }
+}
+
+@layer components {
+  /* Superfície padrão de cartões e painéis */
+  .surface {
+    @apply bg-white/90 border border-gray-200/70 rounded-2xl shadow-soft backdrop-blur-sm dark:bg-dark-surface/90 dark:border-dark-border;
+  }
+
+  .surface-hover {
+    @apply transition-all duration-200 hover:shadow-lift hover:-translate-y-0.5 hover:border-primary-200 dark:hover:border-primary-800;
+  }
+
+  /* Rótulo de seção ("Em alta", "Para você"...) */
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-primary-700 dark:text-primary-300;
+  }
+
+  /* Rolagem horizontal sem barra (carrosséis) */
+  .scroll-row {
+    @apply flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4;
+    scrollbar-width: none;
+  }
+  .scroll-row::-webkit-scrollbar { display: none; }
 }
 
 @layer components {
@@ -32,3 +82,9 @@
     @apply w-full px-3 py-2 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-colors dark:bg-dark-surface dark:border-dark-border dark:text-white;
   }
 }
+/*
+ * Legibilidade no tema escuro: os cinzas de texto secundário (artista, categoria, datas)
+ * ficavam escuros demais sobre fundo preto. Clareia em todo o site de uma vez.
+ */
+.dark .text-gray-500 { color: #a1a1aa; }
+.dark .text-gray-400 { color: #8e8e96; }

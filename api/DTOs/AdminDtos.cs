@@ -174,6 +174,8 @@ public class AdminSavePlaylistDto
     public string? Description { get; set; }
     public string Visibility { get; set; } = "public";
     public string? AuthorId { get; set; }
+    /// <summary>Remove a capa (moderação).</summary>
+    public bool RemoveCover { get; set; }
 }
 
 // ───────── Moderação ─────────

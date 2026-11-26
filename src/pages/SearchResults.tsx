@@ -1,3 +1,4 @@
+import { profilePath } from '../lib/media';
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useStore } from '../store/useStore';
@@ -143,7 +144,7 @@ export const SearchResults = () => {
                                 </h2>
                                 <div className="grid gap-4">
                                     {users.map((user) => (
-                                        <Link key={user.id} to={`/users/${user.id}`} className="block group">
+                                        <Link key={user.id} to={profilePath(user)} className="block group">
                                             <div className="bg-white dark:bg-dark-surface border border-gray-100 dark:border-dark-border rounded-xl p-4 transition-all hover:shadow-md hover:border-accent-200 dark:hover:border-accent-800">
                                                 <div className="flex items-center gap-4">
                                                     <Avatar src={user.avatar} alt={user.name} size="md" />

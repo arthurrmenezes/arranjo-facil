@@ -1,3 +1,4 @@
+import { profilePath } from '../lib/media';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Heart, Share2, Edit, Play, Minus, Plus, ListMusic, Lock } from 'lucide-react';
@@ -17,7 +18,7 @@ const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 export const CifraView = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { cifras, users, currentUser, toggleFavoriteCifra, fetchCifra, error } = useStore();
+    const { cifras, users, currentUser, toggleFavoriteCifra, fetchCifra, error, isLoading } = useStore();
     const { toast } = useToast();
 
     const [transpose, setTranspose] = useState(0);
@@ -53,7 +54,27 @@ export const CifraView = () => {
     const cifra = cifras.find(c => c.id === id);
     const author = cifra?.author || users.find(u => u.id === cifra?.authorId);
 
+    // A lista traz a cifra sem o texto; mostra carregando até a versão completa chegar
+    if (cifra && cifra.content == null && isLoading) {
+        return (
+            <Layout>
+                <div className="flex justify-center py-24">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
+                </div>
+            </Layout>
+        );
+    }
+
     if (!cifra) {
+        if (isLoading) {
+            return (
+                <Layout>
+                    <div className="flex justify-center py-24">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
+                    </div>
+                </Layout>
+            );
+        }
         return (
             <Layout>
                 <div className="text-center py-12">
@@ -107,7 +128,7 @@ export const CifraView = () => {
                                 <span>
                                     Enviado por{' '}
                                     <Link
-                                        to={`/users/${cifra.authorId}`}
+                                        to={profilePath(author, cifra.authorId)}
                                         className="font-medium text-gray-900 dark:text-gray-300 hover:underline hover:text-primary-600 dark:hover:text-primary-400"
                                     >
                                         {author?.name || 'Desconhecido'}

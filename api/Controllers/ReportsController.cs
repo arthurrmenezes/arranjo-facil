@@ -19,9 +19,16 @@ public class ReportsController : ControllerBase
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ModerationService _moderation;
+    private readonly IEmailService _email;
+    private readonly IConfiguration _config;
+    private readonly ILogger<ReportsController> _logger;
 
-    public ReportsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation)
+    public ReportsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation,
+        IEmailService email, IConfiguration config, ILogger<ReportsController> logger)
     {
+        _email = email;
+        _config = config;
+        _logger = logger;
         _context = context;
         _userManager = userManager;
         _moderation = moderation;
@@ -70,6 +77,8 @@ public class ReportsController : ControllerBase
         });
         await _context.SaveChangesAsync();
 
+        await NotifyAdminsAsync(dto, userId);
+
         // Várias pessoas diferentes denunciaram? Oculta preventivamente até um admin revisar.
         var distinctReporters = await _context.Reports
             .Where(r => r.TargetType == dto.TargetType && r.TargetId == dto.TargetId && r.Status == "open")
@@ -91,5 +100,59 @@ public class ReportsController : ControllerBase
         }
 
         return Ok(new { message = "Denúncia enviada. Obrigado por ajudar a manter a comunidade saudável!" });
+    }
+
+    private static readonly Dictionary<string, string> ReasonLabels = new()
+    {
+        ["spam"] = "Spam ou propaganda",
+        ["ofensivo"] = "Conteúdo ofensivo",
+        ["assedio"] = "Assédio ou ataque pessoal",
+        ["conteudo_falso"] = "Não é uma cifra / conteúdo falso",
+        ["direitos_autorais"] = "Direitos autorais",
+        ["outro"] = "Outro",
+    };
+
+    /// <summary>Avisa todos os admins por email. Falha no envio não impede a denúncia.</summary>
+    private async Task NotifyAdminsAsync(CreateReportDto dto, string reporterId)
+    {
+        try
+        {
+            var admins = await _userManager.GetUsersInRoleAsync(Roles.Admin);
+            if (admins.Count == 0) return;
+
+            var reporter = await _context.Users.Where(u => u.Id == reporterId).Select(u => u.Name).FirstOrDefaultAsync() ?? "Alguém";
+            string? label = dto.TargetType switch
+            {
+                ReportTargets.Music when Guid.TryParse(dto.TargetId, out var m) =>
+                    await _context.Musics.Where(x => x.Id == m).Select(x => x.Title + " — " + x.Artist).FirstOrDefaultAsync(),
+                ReportTargets.Playlist when Guid.TryParse(dto.TargetId, out var p) =>
+                    await _context.Playlists.Where(x => x.Id == p).Select(x => x.Title).FirstOrDefaultAsync(),
+                ReportTargets.User =>
+                    await _context.Users.Where(x => x.Id == dto.TargetId).Select(x => x.Name + " (@" + x.UserName + ")").FirstOrDefaultAsync(),
+                _ => null,
+            };
+            var tipo = dto.TargetType switch { ReportTargets.Music => "cifra", ReportTargets.Playlist => "playlist", _ => "perfil" };
+            var open = await _context.Reports.CountAsync(r => r.Status == "open");
+            var link = (_config["App:FrontendUrl"] ?? "http://localhost:5173").TrimEnd('/') + "/admin/reports";
+            Func<string?, string> enc = s => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
+            var motivo = ReasonLabels.GetValueOrDefault(dto.Reason, dto.Reason);
+
+            var html =
+                "<div style='font-family:Arial,sans-serif;max-width:560px'>" +
+                "<h2 style='margin:0 0 12px'>🚩 Nova denúncia</h2>" +
+                $"<p><b>{enc(reporter)}</b> denunciou a {tipo} <b>{enc(label ?? dto.TargetId)}</b>.</p>" +
+                $"<p><b>Motivo:</b> {enc(motivo)}</p>" +
+                (string.IsNullOrWhiteSpace(dto.Details) ? "" : $"<p><b>Detalhes:</b> “{enc(dto.Details)}”</p>") +
+                $"<p>Denúncias abertas no momento: <b>{open}</b></p>" +
+                $"<p><a href='{link}' style='display:inline-block;background:#0d9488;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none'>Revisar no painel</a></p>" +
+                "</div>";
+
+            foreach (var admin in admins.Where(a => !string.IsNullOrEmpty(a.Email)))
+                await _email.SendEmailAsync(admin.Name, admin.Email!, $"[Denúncia] {tipo}: {label ?? dto.TargetId}", html);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Falha ao notificar admins sobre denúncia");
+        }
     }
 }

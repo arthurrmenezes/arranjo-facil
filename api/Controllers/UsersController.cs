@@ -54,13 +54,15 @@ public class UsersController : ControllerBase
         return Ok(users);
     }
 
+    /// <summary>Busca por id ou pelo @username (sem diferenciar maiúsculas).</summary>
     [HttpGet("{id}")]
     public async Task<ActionResult<UserDto>> GetUser(string id)
     {
+        var normalized = id.TrimStart('@').ToUpperInvariant();
         var user = await _userManager.Users
             .Include(u => u.FavoriteMusics)
             .Include(u => u.Followers)
-            .FirstOrDefaultAsync(u => u.Id == id);
+            .FirstOrDefaultAsync(u => u.Id == id || u.NormalizedUserName == normalized);
 
         if (user == null)
         {
@@ -84,7 +86,7 @@ public class UsersController : ControllerBase
             
             if (currentUser != null)
             {
-                isFollowing = currentUser.Following.Any(u => u.Id == id);
+                isFollowing = currentUser.Following.Any(u => u.Id == user.Id);
             }
         }
 
@@ -93,7 +95,7 @@ public class UsersController : ControllerBase
             Id = user.Id,
             Name = user.Name,
             Username = user.UserName!,
-            Email = currentUserId == id ? user.Email! : string.Empty,
+            Email = currentUserId == user.Id ? user.Email! : string.Empty,
             Avatar = user.Avatar,
             Bio = user.Bio,
             Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
@@ -119,20 +121,43 @@ public class UsersController : ControllerBase
             return NotFound();
         }
 
-        if (dto.Username != user.UserName)
+        if (string.IsNullOrWhiteSpace(dto.Name) || dto.Name.Length > 80)
         {
-            if (user.LastUsernameChangeDate.HasValue && user.LastUsernameChangeDate.Value.AddDays(1) > DateTime.UtcNow)
+            return BadRequest("Informe um nome de até 80 caracteres.");
+        }
+        if (dto.Bio?.Length > 300)
+        {
+            return BadRequest("A bio pode ter no máximo 300 caracteres.");
+        }
+
+        // Username: vazio = não altera
+        var newUsername = dto.Username?.Trim();
+        if (!string.IsNullOrEmpty(newUsername) && !string.Equals(newUsername, user.UserName, StringComparison.Ordinal))
+        {
+            var onlyCaseChange = string.Equals(newUsername, user.UserName, StringComparison.OrdinalIgnoreCase);
+            if (!onlyCaseChange && user.LastUsernameChangeDate.HasValue && user.LastUsernameChangeDate.Value.AddDays(1) > DateTime.UtcNow)
             {
-                return BadRequest("You can only change your username once every 24 hours.");
+                return BadRequest("Você só pode trocar o nome de usuário uma vez a cada 24 horas.");
             }
 
-            if (await _userManager.Users.AnyAsync(u => u.UserName == dto.Username))
+            if (newUsername.Length is < 3 or > 30)
             {
-                return BadRequest("Username already taken.");
+                return BadRequest("O nome de usuário deve ter entre 3 e 30 caracteres.");
             }
 
-            user.UserName = dto.Username;
-            user.LastUsernameChangeDate = DateTime.UtcNow;
+            var normalized = _userManager.NormalizeName(newUsername);
+            if (await _userManager.Users.AnyAsync(u => u.NormalizedUserName == normalized && u.Id != user.Id))
+            {
+                return BadRequest("Este nome de usuário já está em uso.");
+            }
+
+            // SetUserNameAsync valida caracteres permitidos e nomes reservados
+            var setName = await _userManager.SetUserNameAsync(user, newUsername);
+            if (!setName.Succeeded)
+            {
+                return BadRequest(string.Join(" ", setName.Errors.Select(e => e.Description)));
+            }
+            if (!onlyCaseChange) user.LastUsernameChangeDate = DateTime.UtcNow;
         }
 
         if (_moderation.FindBlockedWord(dto.Name, dto.Bio, dto.Username) != null)
@@ -140,11 +165,22 @@ public class UsersController : ControllerBase
             return BadRequest("O perfil contém termos não permitidos pelas diretrizes da comunidade.");
         }
 
-        user.Name = dto.Name;
+        user.Name = dto.Name.Trim();
         user.Bio = dto.Bio;
-        user.Avatar = dto.Avatar;
+        // Avatar: null = não altera; "" = remove; senão só uma imagem que ESTE usuário enviou, ou a foto do Google
+        if (dto.Avatar != null && dto.Avatar != user.Avatar)
+        {
+            if (dto.Avatar.Trim().Length == 0) user.Avatar = null;
+            else if (dto.Avatar.StartsWith("https://lh3.googleusercontent.com/")
+                     || await ImagesController.IsImageOwnedByAsync(_context, dto.Avatar, user.Id)) user.Avatar = dto.Avatar;
+            else return BadRequest("Envie a foto pelo botão de upload.");
+        }
 
-        await _userManager.UpdateAsync(user);
+        var update = await _userManager.UpdateAsync(user);
+        if (!update.Succeeded)
+        {
+            return BadRequest(string.Join(" ", update.Errors.Select(e => e.Description)));
+        }
 
         return Ok(new UserDto
         {

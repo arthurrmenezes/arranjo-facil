@@ -3,6 +3,7 @@ import { X, Home, Search, ListMusic, FileText, User, Settings, LogOut, Music, Sh
 import { useStore } from '../../store/useStore';
 import { Button } from '../ui/Button';
 import { Avatar } from '../ui/Avatar';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
 interface MobileDrawerProps {
     isOpen: boolean;
@@ -82,6 +83,8 @@ export const Drawer = ({ isOpen, onClose }: MobileDrawerProps) => {
                         >
                             <ListMusic className="h-5 w-5" /> Playlists
                         </Link>
+                        <ThemeToggle withLabel className="px-4 rounded-lg" />
+
 
                         <div className="my-4 border-t border-gray-100 dark:border-dark-border" />
 

@@ -4,7 +4,8 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useStore } from '../store/useStore';
 import { useToast } from '../components/ui/Toast';
-import { Avatar } from '../components/ui/Avatar';
+import { ImageUpload } from '../components/ui/ImageUpload';
+import { User as UserIcon } from 'lucide-react';
 
 export const Settings = () => {
     const { currentUser, updateProfile } = useStore();
@@ -25,6 +26,17 @@ export const Settings = () => {
             toast(error.response?.data || 'Erro ao atualizar perfil', 'error');
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    // Foto salva na hora (não depende do botão "Salvar")
+    const handleAvatarChange = async (url: string | null) => {
+        if (!currentUser) return;
+        try {
+            await updateProfile({ name: currentUser.name, username: currentUser.username, bio: currentUser.bio, avatar: url ?? '' });
+            toast(url ? 'Foto atualizada!' : 'Foto removida', 'success');
+        } catch (error: any) {
+            toast(typeof error.response?.data === 'string' ? error.response.data : 'Erro ao salvar a foto', 'error');
         }
     };
 
@@ -52,7 +64,17 @@ export const Settings = () => {
                     <h2 className="text-lg font-semibold">Perfil Público</h2>
 
                     <div className="flex items-center gap-6">
-                        <Avatar src={currentUser.avatar} size="xl" />
+                        <ImageUpload
+                            kind="avatar"
+                            value={currentUser.avatar}
+                            onChange={handleAvatarChange}
+                            placeholder={<UserIcon className="h-10 w-10" />}
+                            className="h-24 w-24 shrink-0"
+                        />
+                        <div className="text-sm text-gray-500">
+                            <p className="font-medium text-gray-700 dark:text-gray-300">Foto de perfil</p>
+                            <p>Clique na foto para trocar. JPG, PNG ou WebP — ajustamos o tamanho automaticamente.</p>
+                        </div>
                     </div>
 
                     <div className="space-y-4">
@@ -64,7 +86,7 @@ export const Settings = () => {
                         <Input
                             label="Nome de usuário (@)"
                             value={username}
-                            onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                            onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ''))}
                             placeholder="seu_usuario"
                         />
                         <div className="space-y-1">

@@ -107,6 +107,8 @@ public class SavePlaylistDto
     [Required, MaxLength(150)] public string Title { get; set; } = string.Empty;
     [MaxLength(1000)] public string? Description { get; set; }
     public string Visibility { get; set; } = "public";
+    /// <summary>URL de imagem enviada via /api/images; null = não altera, "" = remove.</summary>
+    public string? Cover { get; set; }
 }
 
 public class ReorderTracksDto

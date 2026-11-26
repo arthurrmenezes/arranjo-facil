@@ -1,5 +1,6 @@
 import { cn } from '../../lib/utils';
 import { User } from 'lucide-react';
+import { mediaUrl } from '../../lib/media';
 
 interface AvatarProps {
     src?: string;
@@ -26,7 +27,7 @@ export const Avatar = ({ src, alt, size = 'md', className }: AvatarProps) => {
         >
             {src ? (
                 <img
-                    src={src}
+                    src={mediaUrl(src)}
                     alt={alt || 'Avatar'}
                     className="h-full w-full object-cover"
                 />

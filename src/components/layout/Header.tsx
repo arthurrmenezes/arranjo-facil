@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, Menu, Music, User as UserIcon, LogOut, Settings, ListMusic, FileText, Shield } from 'lucide-react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Search, Menu, Music, User as UserIcon, LogOut, Settings, ListMusic, FileText, Shield, Plus } from 'lucide-react';
 import { Button } from '../ui/Button';
-import { Input } from '../ui/Input';
+import { cn } from '../../lib/utils';
 import { Avatar } from '../ui/Avatar';
 import { useStore } from '../../store/useStore';
 import { Drawer } from './Drawer';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
 export const Header = () => {
     const navigate = useNavigate();
@@ -23,45 +24,60 @@ export const Header = () => {
 
     return (
         <>
-            <header className="sticky top-0 z-40 w-full bg-white/80 backdrop-blur-md border-b border-gray-100 dark:bg-dark-bg/80 dark:border-dark-border transition-all duration-200">
-                <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-4 relative">
+            {/* Cabeçalho flutuante em formato de pílula, com fundo desfocado */}
+            <header className="sticky top-0 z-40 w-full pt-3 px-3 md:px-4">
+                <div className="container mx-auto h-14 md:h-16 flex items-center gap-4 lg:gap-6 px-3 md:px-4 rounded-full border border-black/[0.06] bg-white/80 backdrop-blur-xl shadow-[0_8px_30px_-12px_rgba(15,20,18,0.18)] dark:bg-dark-surface/80 dark:border-white/10">
                     {/* Logo */}
-                    <Link to="/" className="flex items-center gap-2 flex-shrink-0">
-                        <div className="bg-primary-600 text-white p-1.5 rounded-lg">
-                            <Music className="h-6 w-6" />
+                    <Link to="/" className="flex items-center gap-2 flex-shrink-0 group pl-1">
+                        <div className="bg-[#0f1412] dark:bg-white text-white dark:text-[#0f1412] p-1.5 rounded-full group-hover:rotate-[-8deg] transition-transform">
+                            <Music className="h-4 w-4" />
                         </div>
-                        <span className="text-xl font-bold bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent hidden sm:block">
-                            Arranjo Fácil
+                        <span className="font-display text-lg font-black tracking-[-0.04em] text-[#0f1412] dark:text-white hidden sm:block">
+                            arranjo<span className="text-primary-600 dark:text-primary-400">fácil</span>
                         </span>
                     </Link>
 
-                    {/* Desktop Search - Centered */}
-                    <div className="hidden md:flex absolute left-0 w-full justify-center pointer-events-none">
-                        <form onSubmit={handleSearch} className="w-[30%] max-w-4xl relative pointer-events-auto">
-                            <Input
-                                placeholder="Buscar músicas, perfis, playlists"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="bg-gray-50 border-transparent focus:bg-white transition-all pr-16 h-11 text-base"
-                            />
-                            <button
-                                type="submit"
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2.5 bg-primary-600 text-white hover:bg-primary-700 rounded-lg transition-all shadow-sm hover:shadow-md"
-                            >
-                                <Search className="h-5 w-5" />
-                            </button>
-                        </form>
-                    </div>
                     {/* Desktop Nav */}
-                    <nav className="hidden md:flex items-center gap-6">
-                        <Link to="/cifras" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
-                            Cifras
-                        </Link>
-                        <Link to="/playlists" className="text-sm font-medium text-gray-600 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400 transition-colors">
-                            Playlists
-                        </Link>
+                    <nav className="hidden md:flex items-center gap-1 ml-2">
+                        {[
+                            { to: '/cifras', label: 'Cifras' },
+                            { to: '/playlists', label: 'Repertórios' },
+                            { to: '/cifras/top', label: 'Em alta' },
+                        ].map(item => (
+                            <NavLink
+                                key={item.to}
+                                to={item.to}
+                                end
+                                className={({ isActive }) => cn(
+                                    'px-3 py-1.5 rounded-full text-sm font-medium transition-colors',
+                                    isActive
+                                        ? 'bg-[#0f1412] text-white dark:bg-white dark:text-[#0f1412]'
+                                        : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white'
+                                )}
+                            >
+                                {item.label}
+                            </NavLink>
+                        ))}
+                    </nav>
 
-                        <div className="h-6 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
+                    {/* Busca */}
+                    <form onSubmit={handleSearch} className="hidden md:block flex-1 max-w-md ml-auto relative">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                        <input
+                            placeholder="Buscar músicas, artistas, perfis..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full h-10 pl-10 pr-4 rounded-full bg-black/[0.04] border border-transparent text-sm placeholder:text-gray-400 focus:outline-none focus:bg-white focus:border-primary-300 focus:ring-4 focus:ring-primary-500/10 transition-all dark:bg-white/5 dark:text-white dark:focus:bg-dark-surface"
+                        />
+                    </form>
+
+                    <nav className="hidden md:flex items-center gap-3 flex-shrink-0">
+                        <ThemeToggle />
+                        {isAuthenticated && (
+                            <Link to="/cifras/new">
+                                <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} className="rounded-full h-10 px-4 bg-none bg-[#0f1412] hover:bg-black text-white dark:bg-white dark:text-[#0f1412]">Nova cifra</Button>
+                            </Link>
+                        )}
 
                         {isAuthenticated && currentUser ? (
                             <div className="relative">
@@ -145,14 +161,16 @@ export const Header = () => {
                         ) : (
                             <div className="flex items-center gap-3">
                                 <Link to="/login">
-                                    <Button variant="ghost" size="sm">Entrar</Button>
+                                    <Button variant="ghost" size="sm" className="rounded-full h-10">Entrar</Button>
                                 </Link>
                                 <Link to="/signup">
-                                    <Button variant="primary" size="sm">Criar conta</Button>
+                                    <Button size="sm" className="rounded-full h-10 px-5 bg-none bg-[#0f1412] hover:bg-black text-white">Começar grátis</Button>
                                 </Link>
                             </div>
                         )}
                     </nav>
+
+                    <ThemeToggle className="md:hidden ml-auto" />
 
                     {/* Mobile Menu Button */}
                     <button

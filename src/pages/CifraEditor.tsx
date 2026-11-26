@@ -44,7 +44,7 @@ export const CifraEditor = () => {
             setArtist(existingCifra.artist);
             setOriginalKey(existingCifra.originalKey);
             setTuning(existingCifra.tuning || 'E A D G B E');
-            setContent(existingCifra.content);
+            setContent(existingCifra.content ?? '');
             setCategory(existingCifra.category || 'Outros');
             setVisibility(existingCifra.visibility || 'public');
             setTags(existingCifra.tags.join(', '));

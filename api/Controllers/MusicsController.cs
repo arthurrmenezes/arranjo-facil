@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace ArranjoFacil.API.Controllers;
 
@@ -32,6 +33,7 @@ public class MusicsController : ControllerBase
         [FromQuery] string? search,
         [FromQuery] string? filter, // all, mine, favorites, library
         [FromQuery] string? category,
+        [FromQuery] string? authorId,
         [FromQuery] string? sort, // recent, oldest, popular, favorites, az, za
         [FromQuery] int page = 1,
         [FromQuery] int limit = 10)
@@ -59,6 +61,11 @@ public class MusicsController : ControllerBase
             _ => query.Where(c => c.Visibility == "public" && !c.IsHidden),
         };
 
+        // Cifras de um autor específico (perfil). Os filtros acima já garantem que
+        // terceiros só vejam as públicas e não ocultas.
+        if (!string.IsNullOrEmpty(authorId))
+            query = query.Where(c => c.AuthorId == authorId);
+
         if (!string.IsNullOrEmpty(category) && category != "Todas")
             query = query.Where(c => c.Category == category);
 
@@ -76,7 +83,31 @@ public class MusicsController : ControllerBase
         var musics = await query.Skip((page - 1) * limit).Take(limit).ToListAsync();
 
         Response.Headers.Append("X-Total-Count", total.ToString());
-        return Ok(musics.Select(m => MusicDto.From(m)));
+        // Listagens não precisam do texto completo (deixa a resposta bem mais leve)
+        return Ok(musics.Select(m => MusicDto.From(m, includeContent: false)));
+    }
+
+    /// <summary>
+    /// Top cifras. period = trending ("Em alta": 7 dias → 30 dias → todos os tempos, sem repetir)
+    /// ou all (total acumulado). Cache de 60s.
+    /// </summary>
+    [HttpGet("top")]
+    public async Task<ActionResult<IEnumerable<MusicDto>>> GetTop(
+        [FromServices] IMemoryCache cache,
+        [FromQuery] string period = "trending",
+        [FromQuery] string? category = null,
+        [FromQuery] int limit = 100)
+    {
+        limit = Math.Clamp(limit, 1, 100);
+        var key = $"top:{period}:{category}:{limit}";
+        var list = await cache.GetOrCreateAsync(key, async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60);
+            return period == "all"
+                ? await MusicRanking.AllTimeAsync(_context, limit, category)
+                : await MusicRanking.TrendingAsync(_context, limit, category);
+        });
+        return Ok(list);
     }
 
     [HttpGet("{id:guid}")]
@@ -170,6 +201,8 @@ public class MusicsController : ControllerBase
         var user = await _context.Users.Include(u => u.FavoriteMusics).FirstOrDefaultAsync(u => u.Id == userId);
         var music = await _context.Musics.FindAsync(id);
         if (user == null || music == null) return NotFound();
+        // Não dá para favoritar conteúdo privado/oculto de outra pessoa
+        if (music.AuthorId != userId && (music.Visibility != "public" || music.IsHidden)) return NotFound();
 
         if (user.FavoriteMusics.Any(c => c.Id == id))
         {

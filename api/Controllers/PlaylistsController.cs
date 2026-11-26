@@ -27,6 +27,16 @@ public class PlaylistsController : ControllerBase
 
     private bool IsAdmin => User.IsInRole(Roles.Admin);
 
+    /// <summary>
+    /// Capa: "" remove; senão só aceita imagem que o próprio usuário enviou ao site.
+    /// Retorna (ok, valor). ok = false quando a imagem é de outra pessoa ou externa.
+    /// </summary>
+    private async Task<(bool ok, string? value)> ResolveCoverAsync(string cover, string userId)
+    {
+        if (string.IsNullOrWhiteSpace(cover)) return (true, null);
+        return await ImagesController.IsImageOwnedByAsync(_context, cover, userId) ? (true, cover) : (false, null);
+    }
+
     /// <summary>Projeção leve para listagens (sem conteúdo das cifras).</summary>
     internal static IQueryable<PlaylistDto> ProjectSummary(IQueryable<Playlist> q) => q.Select(p => new PlaylistDto
     {
@@ -50,7 +60,8 @@ public class PlaylistsController : ControllerBase
         [FromQuery] int limit = 10,
         [FromQuery] string? filter = null,
         [FromQuery] string? sort = null,
-        [FromQuery] string? search = null)
+        [FromQuery] string? search = null,
+        [FromQuery] string? authorId = null)
     {
         limit = Math.Clamp(limit, 1, 200);
         var query = _context.Playlists.AsQueryable();
@@ -71,6 +82,9 @@ public class PlaylistsController : ControllerBase
             "library" => query.Where(p => p.AuthorId == userId || (p.FavoritedBy.Any(u => u.Id == userId) && p.Visibility == "public" && !p.IsHidden)),
             _ => query.Where(p => p.Visibility == "public" && !p.IsHidden),
         };
+
+        if (!string.IsNullOrEmpty(authorId))
+            query = query.Where(p => p.AuthorId == authorId);
 
         query = sort switch
         {
@@ -146,12 +160,21 @@ public class PlaylistsController : ControllerBase
         if (_moderation.FindBlockedWord(dto.Title, dto.Description) != null)
             return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
 
+        string? cover = null;
+        if (dto.Cover != null)
+        {
+            var (ok, value) = await ResolveCoverAsync(dto.Cover, userId);
+            if (!ok) return BadRequest("Envie a capa pelo botão de upload.");
+            cover = value;
+        }
+
         var playlist = new Playlist
         {
             Title = dto.Title.Trim(),
             Description = dto.Description,
             Visibility = dto.Visibility == "private" ? "private" : "public",
             AuthorId = userId,
+            Cover = cover,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };
@@ -176,6 +199,12 @@ public class PlaylistsController : ControllerBase
         playlist.Title = dto.Title.Trim();
         playlist.Description = dto.Description;
         playlist.Visibility = dto.Visibility == "private" ? "private" : "public";
+        if (dto.Cover != null && dto.Cover != playlist.Cover)
+        {
+            var (ok, value) = await ResolveCoverAsync(dto.Cover, playlist.AuthorId);
+            if (!ok) return BadRequest("Envie a capa pelo botão de upload.");
+            playlist.Cover = value;
+        }
         playlist.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
         return NoContent();
@@ -283,6 +312,7 @@ public class PlaylistsController : ControllerBase
         var user = await _context.Users.Include(u => u.FavoritePlaylists).FirstOrDefaultAsync(u => u.Id == userId);
         var playlist = await _context.Playlists.FindAsync(id);
         if (user == null || playlist == null) return NotFound();
+        if (playlist.AuthorId != userId && (playlist.Visibility != "public" || playlist.IsHidden)) return NotFound();
 
         if (user.FavoritePlaylists.Any(p => p.Id == id))
         {

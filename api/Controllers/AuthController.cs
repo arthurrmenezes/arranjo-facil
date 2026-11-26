@@ -294,7 +294,8 @@ public class AuthController : ControllerBase
             else
             {
                 // Update avatar if changed
-                if (user.Avatar != payload.Picture)
+                // Só atualiza se ele não tiver enviado uma foto própria
+                if (user.Avatar != payload.Picture && (user.Avatar == null || user.Avatar.StartsWith("https://lh3.googleusercontent.com/")))
                 {
                     user.Avatar = payload.Picture;
                     await _userManager.UpdateAsync(user);
@@ -454,7 +455,7 @@ public class AuthController : ControllerBase
         var username = baseUsername;
         var counter = 1;
 
-        while (await _userManager.Users.AnyAsync(u => u.UserName == username))
+        while (ReservedUsernameValidator.IsReserved(username) || await _userManager.Users.AnyAsync(u => u.UserName == username))
         {
             // Append random number or increment
             username = $"{baseUsername}{counter}";

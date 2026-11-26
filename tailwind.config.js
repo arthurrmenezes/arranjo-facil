@@ -57,14 +57,19 @@ export default {
           900: '#5e4a32',
         },
         dark: {
-          bg: '#121212',
-          surface: '#1e1e1e',
-          border: '#333333',
+          bg: '#09090b',
+          surface: '#151517',
+          border: '#26262b',
         }
       },
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
-        mono: ['Fira Code', 'monospace'],
+        sans: ['Satoshi', 'Inter', 'system-ui', 'sans-serif'],
+        display: ['Satoshi', 'Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+      },
+      boxShadow: {
+        soft: '0 1px 2px rgba(16,24,40,.04), 0 4px 16px -4px rgba(16,24,40,.08)',
+        lift: '0 2px 4px rgba(16,24,40,.06), 0 16px 32px -8px rgba(16,24,40,.16)',
       },
       animation: {
         'fade-in': 'fadeIn 0.2s ease-out',

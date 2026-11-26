@@ -72,7 +72,7 @@ export const PerformanceMode = () => {
         };
     }, [isPlaying]);
 
-    if (!cifra) return null;
+    if (!cifra || cifra.content == null) return null;
 
     return (
         <div className="min-h-screen bg-white dark:bg-black text-gray-900 dark:text-gray-100">

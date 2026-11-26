@@ -1,3 +1,4 @@
+import { mediaUrl } from '../lib/media';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, ListMusic, Music, Search } from 'lucide-react';
@@ -155,7 +156,7 @@ export const PlaylistIndex = () => {
                                     <div className="h-32 bg-gray-100 dark:bg-gray-800 relative overflow-hidden">
                                         {playlist.cover ? (
                                             <img
-                                                src={playlist.cover}
+                                                src={mediaUrl(playlist.cover)}
                                                 alt={playlist.title}
                                                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                             />

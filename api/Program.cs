@@ -17,6 +17,8 @@ builder.Services.AddControllers()
 builder.Services.AddScoped<ArranjoFacil.API.Services.TokenService>();
 builder.Services.AddHttpClient<ArranjoFacil.API.Services.IEmailService, ArranjoFacil.API.Services.BrevoEmailService>();
 builder.Services.AddScoped<ArranjoFacil.API.Services.ModerationService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 
 // Rate limiting (anti-bot / anti-spam)
 // "auth": login, cadastro e recuperação de senha — por IP
@@ -91,7 +93,10 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     options.Password.RequireUppercase = false;
     options.Password.RequireNonAlphanumeric = false;
     options.Password.RequiredLength = 6;
+    // @username estilo Instagram: letras, números, ponto e sublinhado
+    options.User.AllowedUserNameCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._";
 })
+.AddUserValidator<ArranjoFacil.API.Services.ReservedUsernameValidator>()
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
@@ -149,6 +154,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 
+app.UseResponseCompression();
 app.UseCors("AllowAll");
 
 app.UseAuthentication();

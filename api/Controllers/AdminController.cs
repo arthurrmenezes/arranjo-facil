@@ -202,7 +202,14 @@ public partial class AdminController : ControllerBase
 
         user.Name = dto.Name.Trim();
         user.Bio = dto.Bio;
-        user.Avatar = string.IsNullOrWhiteSpace(dto.Avatar) ? null : dto.Avatar;
+        // Admin pode remover a foto (moderação) ou manter/usar imagem do próprio site; nunca link externo
+        if (string.IsNullOrWhiteSpace(dto.Avatar)) user.Avatar = null;
+        else if (dto.Avatar != user.Avatar)
+        {
+            if (!ImagesController.IsOwnImageUrl(dto.Avatar) && !dto.Avatar.StartsWith("https://lh3.googleusercontent.com/"))
+                return BadRequest("Use uma imagem enviada pelo site.");
+            user.Avatar = dto.Avatar;
+        }
         user.EmailConfirmed = dto.EmailConfirmed;
 
         if (dto.Username != user.UserName)
@@ -643,6 +650,11 @@ public partial class AdminController : ControllerBase
 
         p.Title = dto.Title.Trim();
         p.Description = dto.Description;
+        if (dto.RemoveCover && p.Cover != null)
+        {
+            p.Cover = null;
+            _moderation.Log(User, "edit", "playlist", id.ToString(), p.Title, "capa removida");
+        }
         p.Visibility = dto.Visibility == "private" ? "private" : "public";
         if (!string.IsNullOrWhiteSpace(dto.AuthorId) && dto.AuthorId != p.AuthorId)
         {

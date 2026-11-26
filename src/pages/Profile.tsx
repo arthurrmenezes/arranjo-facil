@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { profilePath } from '../lib/media';
 import { Music, ListMusic, Settings, UserPlus, UserCheck, Plus } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { ReportButton } from '../components/moderation/ReportButton';
@@ -13,8 +14,12 @@ import { useToast } from '../components/ui/Toast';
 import type { User } from '../types';
 
 export const Profile = () => {
-    const { id } = useParams<{ id: string }>();
     const { currentUser, cifras, playlists, fetchCifras, fetchPlaylists, fetchUser, toggleFollow, createPlaylist } = useStore();
+    // Aceita /users/:id e /:username
+    const params = useParams<{ id?: string; handle?: string }>();
+    const id = params.id ?? params.handle;
+    const navigate = useNavigate();
+    const isSelfKey = !id || id === currentUser?.id || id.toLowerCase() === currentUser?.username?.toLowerCase();
     const { toast } = useToast();
     const [profileUser, setProfileUser] = useState<User | null>(null);
     const [isFollowing, setIsFollowing] = useState(false);
@@ -28,23 +33,25 @@ export const Profile = () => {
 
     useEffect(() => {
         const loadUser = async () => {
-            if (id && id !== currentUser?.id) {
+            if (id && !isSelfKey) {
                 setIsLoading(true);
                 const user = await fetchUser(id);
                 setProfileUser(user);
                 setIsLoading(false);
+                // Endereço antigo (/users/<id>) vira /username
+                if (user?.username && params.id) navigate(profilePath(user), { replace: true });
             } else {
                 setProfileUser(currentUser);
             }
         };
         loadUser();
-    }, [id, currentUser, fetchUser]);
+    }, [id, isSelfKey, currentUser, fetchUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (profileUser) {
             // Fetch content for the profile user
-            fetchCifras({ authorId: profileUser.id });
-            fetchPlaylists();
+            fetchCifras({ authorId: profileUser.id, limit: 50, sort: 'popular' });
+            fetchPlaylists({ authorId: profileUser.id, limit: 50 });
 
             if (currentUser && profileUser.id !== currentUser.id) {
                 setIsFollowing(!!profileUser.isFollowing);

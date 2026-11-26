@@ -1,3 +1,4 @@
+import { mediaUrl, profilePath } from '../lib/media';
 import React, { useEffect } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 import { useStore } from '../store/useStore';
@@ -67,10 +68,10 @@ const UserConnections = () => {
                         {users.map((user) => (
                             <div key={user.id} className="bg-white dark:bg-dark-surface rounded-xl p-6 border border-gray-100 dark:border-dark-border hover:shadow-md transition-all">
                                 <div className="flex items-center justify-between">
-                                    <Link to={`/users/${user.id}`} className="flex items-center space-x-4 group">
+                                    <Link to={profilePath(user)} className="flex items-center space-x-4 group">
                                         <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden border-2 border-transparent group-hover:border-primary-500 transition-all">
                                             {user.avatar ? (
-                                                <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
+                                                <img src={mediaUrl(user.avatar)} alt={user.name} className="w-full h-full object-cover" />
                                             ) : (
                                                 <div className="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-500">
                                                     <User className="w-8 h-8" />
