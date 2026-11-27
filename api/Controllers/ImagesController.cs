@@ -29,6 +29,18 @@ public class ImagesController : ControllerBase
         url.StartsWith(PathPrefix) && Guid.TryParse(url[PathPrefix.Length..], out _);
 
     /// <summary>
+    /// Apaga do banco uma imagem do site que deixou de ser usada (foto ou capa trocada/removida).
+    /// Só apaga se nenhum perfil ou playlist ainda apontar para ela.
+    /// </summary>
+    public static async Task DeleteIfUnusedAsync(ApplicationDbContext db, string? url)
+    {
+        if (string.IsNullOrEmpty(url) || !IsOwnImageUrl(url)) return;
+        var id = Guid.Parse(url[PathPrefix.Length..]);
+        var inUse = await db.Users.AnyAsync(u => u.Avatar == url) || await db.Playlists.AnyAsync(p => p.Cover == url);
+        if (!inUse) await db.Images.Where(i => i.Id == id).ExecuteDeleteAsync();
+    }
+
+    /// <summary>
     /// True se a URL é de uma imagem deste site enviada pelo usuário informado.
     /// Impede usar como avatar/capa a imagem que outra pessoa enviou.
     /// </summary>

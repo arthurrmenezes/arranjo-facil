@@ -5,8 +5,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
-    // A API (.NET) fica no mesmo repositório; não vigiar seus arquivos de build
-    watch: { ignored: ['**/api/**'] },
+    // A API (.NET) e os testes ficam no mesmo repositório; não vigiar seus arquivos de build
+    watch: { ignored: ['**/api/**', '**/api.Tests/**'] },
   },
   build: {
     rollupOptions: {

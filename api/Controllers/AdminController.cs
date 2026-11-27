@@ -15,19 +15,22 @@ namespace ArranjoFacil.API.Controllers;
 [ApiController]
 [Route("api/admin")]
 [Authorize(Roles = Roles.Admin)]
+[RequireAdminInDb]
 public partial class AdminController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ModerationService _moderation;
     private readonly IEmailService _email;
+    private readonly SessionService _sessions;
 
-    public AdminController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation, IEmailService email)
+    public AdminController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation, IEmailService email, SessionService sessions)
     {
         _context = context;
         _userManager = userManager;
         _moderation = moderation;
         _email = email;
+        _sessions = sessions;
     }
 
     private string? CurrentUserId => _userManager.GetUserId(User);
@@ -40,6 +43,7 @@ public partial class AdminController : ControllerBase
     [HttpGet("stats")]
     public async Task<ActionResult<AdminStatsDto>> GetStats()
     {
+        var nowUtc = DateTimeOffset.UtcNow;
         var since = DateTime.UtcNow.AddDays(-30);
         var adminRoleId = await _context.Roles.Where(r => r.Name == Roles.Admin).Select(r => r.Id).FirstOrDefaultAsync();
 
@@ -48,7 +52,7 @@ public partial class AdminController : ControllerBase
             TotalUsers = await _context.Users.CountAsync(),
             NewUsersLast30Days = await _context.Users.CountAsync(u => u.CreatedAt >= since),
             UnconfirmedUsers = await _context.Users.CountAsync(u => !u.EmailConfirmed),
-            BlockedUsers = await _context.Users.CountAsync(u => u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > DateTimeOffset.UtcNow),
+            BlockedUsers = await _context.Users.CountAsync(u => u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > nowUtc),
             Admins = adminRoleId == null ? 0 : await _context.UserRoles.CountAsync(ur => ur.RoleId == adminRoleId),
             TotalMusics = await _context.Musics.CountAsync(),
             PrivateMusics = await _context.Musics.CountAsync(m => m.Visibility == "private"),
@@ -82,6 +86,7 @@ public partial class AdminController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int limit = 20)
     {
+        var nowUtc = DateTimeOffset.UtcNow;
         (page, limit) = Normalize(page, limit);
         var adminRoleId = await _context.Roles.Where(r => r.Name == Roles.Admin).Select(r => r.Id).FirstOrDefaultAsync();
         var adminIds = _context.UserRoles.Where(ur => ur.RoleId == adminRoleId).Select(ur => ur.UserId);
@@ -99,7 +104,7 @@ public partial class AdminController : ControllerBase
         query = status switch
         {
             "admin" => query.Where(u => adminIds.Contains(u.Id)),
-            "blocked" => query.Where(u => u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > DateTimeOffset.UtcNow),
+            "blocked" => query.Where(u => u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > nowUtc),
             "unconfirmed" => query.Where(u => !u.EmailConfirmed),
             _ => query
         };
@@ -124,7 +129,7 @@ public partial class AdminController : ControllerBase
                 Bio = u.Bio,
                 EmailConfirmed = u.EmailConfirmed,
                 IsAdmin = adminIds.Contains(u.Id),
-                IsBlocked = u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > DateTimeOffset.UtcNow,
+                IsBlocked = u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > nowUtc,
                 LockoutEnd = u.LockoutEnd,
                 HasPassword = u.PasswordHash != null,
                 BanReason = u.BanReason,
@@ -151,6 +156,7 @@ public partial class AdminController : ControllerBase
 
     private async Task<AdminUserDto?> GetUsersById(string id)
     {
+        var nowUtc = DateTimeOffset.UtcNow;
         var user = await _context.Users
             .Where(u => u.Id == id)
             .Select(u => new AdminUserDto
@@ -162,7 +168,7 @@ public partial class AdminController : ControllerBase
                 Avatar = u.Avatar,
                 Bio = u.Bio,
                 EmailConfirmed = u.EmailConfirmed,
-                IsBlocked = u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > DateTimeOffset.UtcNow,
+                IsBlocked = u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > nowUtc,
                 LockoutEnd = u.LockoutEnd,
                 HasPassword = u.PasswordHash != null,
                 BanReason = u.BanReason,
@@ -248,7 +254,7 @@ public partial class AdminController : ControllerBase
 
         if (!result.Succeeded) return BadRequest(string.Join(" ", result.Errors.Select(e => e.Description)));
         // Força novo login para o papel refletir no token
-        user.RefreshToken = null;
+        await _sessions.RevokeAllAsync(user.Id, "role-change");
         await _userManager.UpdateAsync(user);
         return NoContent();
     }
@@ -273,7 +279,7 @@ public partial class AdminController : ControllerBase
             user.BannedAt = DateTime.UtcNow;
             user.BanReason = dto.Reason?.Trim();
             // Invalida sessão: o refresh token deixa de funcionar
-            user.RefreshToken = null;
+            await _sessions.RevokeAllAsync(user.Id, "banned");
 
             // Opcional: oculta todo o conteúdo público do usuário (útil para spam/bots)
             if (dto.HideContent)
@@ -350,7 +356,7 @@ public partial class AdminController : ControllerBase
         _moderation.Log(User, "password", "user", id, user.Name, null);
         if (!result.Succeeded) return BadRequest(string.Join(" ", result.Errors.Select(e => e.Description)));
 
-        user.RefreshToken = null;
+        await _sessions.RevokeAllAsync(user.Id, "admin-password");
         await _userManager.UpdateAsync(user);
         return NoContent();
     }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
+import { GOOGLE_ENABLED } from '../lib/config';
 import type { CredentialResponse } from '@react-oauth/google';
 import { Link, useNavigate } from 'react-router-dom';
 import { Music } from 'lucide-react';
@@ -97,22 +98,26 @@ export const Login = () => {
                     </Button>
                 </form>
 
-                <div className="relative my-6">
-                    <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-gray-200 dark:border-gray-700"></div>
-                    </div>
-                    <div className="relative flex justify-center text-sm">
-                        <span className="px-2 bg-white dark:bg-dark-surface text-gray-500">Ou continue com</span>
-                    </div>
-                </div>
+                {GOOGLE_ENABLED && (
+                    <>
+                        <div className="relative my-6">
+                            <div className="absolute inset-0 flex items-center">
+                                <div className="w-full border-t border-gray-200 dark:border-gray-700"></div>
+                            </div>
+                            <div className="relative flex justify-center text-sm">
+                                <span className="px-2 bg-white dark:bg-dark-surface text-gray-500">Ou continue com</span>
+                            </div>
+                        </div>
 
-                <div className="flex justify-center">
-                    <GoogleLogin
-                        onSuccess={handleGoogleSuccess}
-                        onError={() => toast('Erro ao conectar com Google', 'error')}
-                        useOneTap
-                    />
-                </div>
+                        <div className="flex justify-center">
+                            <GoogleLogin
+                                onSuccess={handleGoogleSuccess}
+                                onError={() => toast('Erro ao conectar com Google', 'error')}
+                                useOneTap
+                            />
+                        </div>
+                    </>
+                )}
 
                 <div className="mt-6 text-center text-sm text-gray-500">
                     Não tem uma conta?{' '}
@@ -263,10 +268,12 @@ export const Signup = () => {
                         <Input
                             label="Senha"
                             type="password"
-                            placeholder="••••••••"
+                            placeholder="Mínimo de 8 caracteres"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
+                            minLength={8}
+                            autoComplete="new-password"
                             className="h-12"
                         />
                         <Input
@@ -298,25 +305,29 @@ export const Signup = () => {
                         </Button>
                     </form>
 
-                    <div className="relative my-6">
-                        <div className="absolute inset-0 flex items-center">
-                            <div className="w-full border-t border-gray-200 dark:border-gray-700"></div>
-                        </div>
-                        <div className="relative flex justify-center text-sm">
-                            <span className="px-2 bg-white dark:bg-dark-bg text-gray-500">Ou continue com</span>
-                        </div>
-                    </div>
+                    {GOOGLE_ENABLED && (
+                        <>
+                            <div className="relative my-6">
+                                <div className="absolute inset-0 flex items-center">
+                                    <div className="w-full border-t border-gray-200 dark:border-gray-700"></div>
+                                </div>
+                                <div className="relative flex justify-center text-sm">
+                                    <span className="px-2 bg-white dark:bg-dark-bg text-gray-500">Ou continue com</span>
+                                </div>
+                            </div>
 
-                    <div className="flex justify-center">
-                        <GoogleLogin
-                            onSuccess={handleGoogleSuccess}
-                            onError={() => toast('Erro ao conectar com Google', 'error')}
-                            useOneTap
-                        />
-                    </div>
-                    <p className="text-xs text-center text-gray-500">
-                        Ao continuar com o Google, você concorda com os <Link to="/politicas/termos" className="underline">Termos</Link> e as <Link to="/politicas/diretrizes" className="underline">Diretrizes</Link>.
-                    </p>
+                            <div className="flex justify-center">
+                                <GoogleLogin
+                                    onSuccess={handleGoogleSuccess}
+                                    onError={() => toast('Erro ao conectar com Google', 'error')}
+                                    useOneTap
+                                />
+                            </div>
+                            <p className="text-xs text-center text-gray-500">
+                                Ao continuar com o Google, você concorda com os <Link to="/politicas/termos" className="underline">Termos</Link> e as <Link to="/politicas/diretrizes" className="underline">Diretrizes</Link>.
+                            </p>
+                        </>
+                    )}
 
                     <div className="text-center text-sm text-gray-500">
                         Já tem uma conta?{' '}

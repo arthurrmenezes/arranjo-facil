@@ -29,14 +29,16 @@ public class UsersController : ControllerBase
         [FromQuery] int limit = 10,
         [FromQuery] string sort = "followers")
     {
+        // No máximo 50 por chamada, e banidos não aparecem
+        limit = Math.Clamp(limit, 1, 50);
+        var now = DateTimeOffset.UtcNow;
         var query = _userManager.Users
-            .Include(u => u.Followers)
+            .Where(u => !(u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > now))
             .AsQueryable();
 
-        if (sort == "followers")
-        {
-            query = query.OrderByDescending(u => u.Followers.Count);
-        }
+        query = sort == "recent"
+            ? query.OrderByDescending(u => u.CreatedAt)
+            : query.OrderByDescending(u => u.Followers.Count).ThenBy(u => u.CreatedAt);
 
         var users = await query
             .Take(limit)
@@ -167,6 +169,7 @@ public class UsersController : ControllerBase
 
         user.Name = dto.Name.Trim();
         user.Bio = dto.Bio;
+        var oldAvatar = user.Avatar;
         // Avatar: null = não altera; "" = remove; senão só uma imagem que ESTE usuário enviou, ou a foto do Google
         if (dto.Avatar != null && dto.Avatar != user.Avatar)
         {
@@ -181,6 +184,9 @@ public class UsersController : ControllerBase
         {
             return BadRequest(string.Join(" ", update.Errors.Select(e => e.Description)));
         }
+
+        // Foto trocada ou removida: apaga a antiga do banco
+        if (oldAvatar != user.Avatar) await ImagesController.DeleteIfUnusedAsync(_context, oldAvatar);
 
         return Ok(new UserDto
         {
@@ -207,16 +213,33 @@ public class UsersController : ControllerBase
             return Forbid();
         }
 
-        var user = await _userManager.FindByIdAsync(id);
+        var user = await _context.Users
+            .Include(u => u.Followers)
+            .Include(u => u.Following)
+            .Include(u => u.FavoriteMusics)
+            .Include(u => u.FavoritePlaylists)
+            .FirstOrDefaultAsync(u => u.Id == id);
         if (user == null)
         {
             return NotFound();
         }
 
+        // Mantém os contadores coerentes nos itens que a pessoa favoritou e limpa vínculos
+        foreach (var m in user.FavoriteMusics) m.Favorites = Math.Max(0, m.Favorites - 1);
+        foreach (var p in user.FavoritePlaylists) p.Favorites = Math.Max(0, p.Favorites - 1);
+        user.Followers.Clear();
+        user.Following.Clear();
+        user.FavoriteMusics.Clear();
+        user.FavoritePlaylists.Clear();
+        await _context.SaveChangesAsync();
+
+        // Fotos enviadas pela pessoa saem junto (sessões e conteúdo são apagados em cascata)
+        await _context.Images.Where(i => i.OwnerId == id).ExecuteDeleteAsync();
+
         var result = await _userManager.DeleteAsync(user);
         if (!result.Succeeded)
         {
-            return BadRequest(result.Errors);
+            return BadRequest(string.Join(" ", result.Errors.Select(e => e.Description)));
         }
 
         return NoContent();

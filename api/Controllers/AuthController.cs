@@ -2,11 +2,13 @@ using ArranjoFacil.API.Data;
 using ArranjoFacil.API.DTOs;
 using ArranjoFacil.API.Models;
 using ArranjoFacil.API.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Net;
 using System.Security.Claims;
-using System.Linq;
 
 namespace ArranjoFacil.API.Controllers;
 
@@ -17,27 +19,37 @@ public class AuthController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly TokenService _tokenService;
+    private readonly SessionService _sessions;
     private readonly ApplicationDbContext _context;
     private readonly IEmailService _emailService;
     private readonly ModerationService _moderation;
     private readonly IConfiguration _config;
+    private readonly ILogger<AuthController> _logger;
+
+    // Mensagem única para cadastro: não revela se o e-mail já tem conta
+    private const string RegisterOkMessage = "Cadastro recebido! Confira seu e-mail para confirmar a conta.";
+    private const string InvalidCredentials = "E-mail ou senha incorretos.";
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         TokenService tokenService,
+        SessionService sessions,
         ApplicationDbContext context,
         IEmailService emailService,
         ModerationService moderation,
-        IConfiguration config)
+        IConfiguration config,
+        ILogger<AuthController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _tokenService = tokenService;
+        _sessions = sessions;
         _context = context;
         _emailService = emailService;
         _moderation = moderation;
         _config = config;
+        _logger = logger;
     }
 
     /// <summary>URL do site (config "App:FrontendUrl"), usada nos links dos emails.</summary>
@@ -54,361 +66,362 @@ public class AuthController : ControllerBase
         return $"Sua conta foi suspensa {until} por violar as diretrizes da comunidade.{reason}";
     }
 
-    [HttpPost("register")]
-    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
-    public async Task<ActionResult<AuthResponseDto>> Register(RegisterDto dto)
+    private Task<ApplicationUser?> FindByEmailAsync(string? email)
     {
-        // Honeypot: campo invisível que só robôs preenchem. Fingimos sucesso.
-        if (!string.IsNullOrEmpty(dto.Website))
-        {
-            return Ok(new { message = "Registration successful. Please check your email to confirm your account." });
-        }
-
-        if (!dto.AcceptTerms)
-        {
-            return BadRequest("Você precisa aceitar os Termos de Uso e as Diretrizes da Comunidade.");
-        }
-
-        if (_moderation.IsDisposableEmail(dto.Email))
-        {
-            return BadRequest("Emails temporários/descartáveis não são aceitos. Use um email permanente.");
-        }
-
-        if (_moderation.FindBlockedWord(dto.Name, dto.Username) != null)
-        {
-            return BadRequest("Nome ou username contém termos não permitidos.");
-        }
-
-        if (await _userManager.Users.AnyAsync(u => u.UserName == dto.Username))
-        {
-            return BadRequest("Username already taken");
-        }
-
-        var user = new ApplicationUser
-        {
-            UserName = dto.Username,
-            Email = dto.Email,
-            Name = dto.Name,
-            AcceptedTermsAt = DateTime.UtcNow
-        };
-
-        var result = await _userManager.CreateAsync(user, dto.Password);
-
-        if (!result.Succeeded)
-        {
-            return BadRequest(result.Errors);
-        }
-
-        // Generate email confirmation token
-        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-        var confirmationLink = $"{FrontendUrl}/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
-
-        await _emailService.SendEmailAsync(
-            user.Name,
-            user.Email!,
-            "Confirme seu email - Arranjo Fácil",
-            $"<h1>Bem-vindo ao Arranjo Fácil!</h1><p>Por favor, confirme seu email clicando <a href='{confirmationLink}'>aqui</a>.</p>");
-
-        return Ok(new { message = "Registration successful. Please check your email to confirm your account." });
+        if (string.IsNullOrWhiteSpace(email)) return Task.FromResult<ApplicationUser?>(null);
+        var normalized = _userManager.NormalizeEmail(email.Trim());
+        // Busca pelo e-mail normalizado: "Arthur@…" e "arthur@…" são a mesma conta
+        return _userManager.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized);
     }
 
-    [HttpPost("login")]
-    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
-    public async Task<ActionResult<AuthResponseDto>> Login(LoginDto dto)
+    private async Task<UserDto> BuildUserDto(ApplicationUser user) => new()
     {
-        var user = await _userManager.Users
-            .Include(u => u.FavoriteMusics)
-            .FirstOrDefaultAsync(u => u.Email == dto.Email);
+        Id = user.Id,
+        Name = user.Name,
+        Username = user.UserName ?? string.Empty,
+        Email = user.Email!,
+        Avatar = user.Avatar,
+        Bio = user.Bio,
+        Favorites = await _context.Entry(user).Collection(u => u.FavoriteMusics).Query().Select(m => m.Id.ToString()).ToListAsync(),
+        Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
+        Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
+        Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
+    };
 
-        if (user == null)
-        {
-            return Unauthorized("Invalid credentials");
-        }
-
-        if (!await _userManager.IsEmailConfirmedAsync(user))
-        {
-            return Unauthorized("Email not confirmed. Please check your inbox.");
-        }
-
-        var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
-
-        if (result.IsLockedOut)
-        {
-            return Unauthorized(LockoutMessage(user));
-        }
-
-        if (!result.Succeeded)
-        {
-            return Unauthorized("Invalid credentials");
-        }
-
-        var token = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user));
-        var refreshToken = _tokenService.GenerateRefreshToken();
-
-        user.RefreshToken = refreshToken;
-        user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
+    /// <summary>Cria a sessão deste aparelho e devolve tokens + dados do usuário.</summary>
+    private async Task<AuthResponseDto> IssueAsync(ApplicationUser user)
+    {
         user.LastLoginAt = DateTime.UtcNow;
         user.LastSeenAt = DateTime.UtcNow;
         await _userManager.UpdateAsync(user);
 
-        return Ok(new AuthResponseDto
+        return new AuthResponseDto
         {
-            Token = token,
-            RefreshToken = refreshToken,
-            User = new UserDto
+            Token = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user)),
+            RefreshToken = await _sessions.CreateAsync(user.Id, HttpContext),
+            User = await BuildUserDto(user),
+        };
+    }
+
+    private async Task SendConfirmationEmail(ApplicationUser user)
+    {
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var link = $"{FrontendUrl}/confirm-email?userId={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}";
+        await _emailService.SendEmailAsync(user.Name, user.Email!, "Confirme seu e-mail - Arranjo Fácil",
+            $"<h2 style='margin:0 0 12px'>Boas-vindas ao Arranjo Fácil!</h2>" +
+            $"<p>Olá, {WebUtility.HtmlEncode(user.Name)}. Confirme seu e-mail para começar a usar sua conta:</p>" +
+            $"<p><a href='{link}' style='display:inline-block;background:#0f1412;color:#ffffff;padding:12px 18px;border-radius:999px;text-decoration:none'>Confirmar e-mail</a></p>");
+    }
+
+    [HttpPost("register")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> Register(RegisterDto dto)
+    {
+        // Honeypot: campo invisível que só robôs preenchem. Fingimos sucesso.
+        if (!string.IsNullOrEmpty(dto.Website)) return Ok(new { message = RegisterOkMessage });
+
+        if (!dto.AcceptTerms)
+            return BadRequest("Você precisa aceitar os Termos de Uso e as Diretrizes da Comunidade.");
+
+        var email = dto.Email?.Trim() ?? "";
+        var username = dto.Username?.Trim() ?? "";
+        var name = dto.Name?.Trim() ?? "";
+
+        if (name.Length is < 2 or > 80) return BadRequest("Informe um nome entre 2 e 80 caracteres.");
+        if (username.Length is < 3 or > 30) return BadRequest("O nome de usuário deve ter entre 3 e 30 caracteres.");
+        if (email.Length > 254) return BadRequest("E-mail inválido.");
+
+        if (_moderation.IsDisposableEmail(email))
+            return BadRequest("E-mails temporários ou descartáveis não são aceitos. Use um e-mail permanente.");
+
+        if (_moderation.FindBlockedWord(name, username) != null)
+            return BadRequest("Nome ou nome de usuário contém termos não permitidos.");
+
+        var normalizedUser = _userManager.NormalizeName(username);
+        if (await _userManager.Users.AnyAsync(u => u.NormalizedUserName == normalizedUser))
+            return BadRequest("Este nome de usuário já está em uso.");
+
+        // E-mail já cadastrado: avisa o dono por e-mail e responde igual ao sucesso,
+        // para não revelar quais e-mails têm conta.
+        var existing = await FindByEmailAsync(email);
+        if (existing != null)
+        {
+            try
             {
-                Id = user.Id,
-                Name = user.Name,
-                Username = user.UserName ?? user.Email!,
-                Email = user.Email!,
-                Avatar = user.Avatar,
-                Bio = user.Bio,
-                Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
-                Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
-                Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
+                await _emailService.SendEmailAsync(existing.Name, existing.Email!, "Tentativa de cadastro com seu e-mail - Arranjo Fácil",
+                    $"<p>Alguém tentou criar uma conta no Arranjo Fácil com este e-mail, mas você já tem uma.</p>" +
+                    $"<p>Se foi você e esqueceu a senha, <a href='{FrontendUrl}/forgot-password'>redefina aqui</a>. Se não foi, ignore esta mensagem.</p>");
             }
-        });
+            catch (Exception ex) { _logger.LogWarning(ex, "Falha ao avisar cadastro duplicado"); }
+            return Ok(new { message = RegisterOkMessage });
+        }
+
+        var user = new ApplicationUser { UserName = username, Email = email, Name = name, AcceptedTermsAt = DateTime.UtcNow };
+        var result = await _userManager.CreateAsync(user, dto.Password);
+        if (!result.Succeeded)
+            return BadRequest(string.Join(" ", result.Errors.Select(e => e.Description)));
+
+        try { await SendConfirmationEmail(user); }
+        catch (Exception ex) { _logger.LogError(ex, "Falha ao enviar confirmação de cadastro"); }
+
+        return Ok(new { message = RegisterOkMessage });
+    }
+
+    [HttpPost("login")]
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<AuthResponseDto>> Login(LoginDto dto)
+    {
+        var user = await FindByEmailAsync(dto.Email);
+        if (user == null) return Unauthorized(InvalidCredentials);
+
+        // Confere a senha ANTES de revelar qualquer coisa sobre a conta
+        var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
+        if (result.IsLockedOut) return Unauthorized(LockoutMessage(user));
+        if (!result.Succeeded) return Unauthorized(InvalidCredentials);
+
+        if (!await _userManager.IsEmailConfirmedAsync(user))
+            return Unauthorized("Seu e-mail ainda não foi confirmado. Confira sua caixa de entrada (e o spam).");
+
+        return Ok(await IssueAsync(user));
     }
 
     [HttpPost("confirm-email")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailDto dto)
     {
-        var user = await _userManager.FindByIdAsync(dto.UserId);
-        if (user == null)
-            return BadRequest("Invalid user ID");
+        var user = string.IsNullOrWhiteSpace(dto.UserId) ? null : await _userManager.FindByIdAsync(dto.UserId);
+        if (user == null) return BadRequest("Link de confirmação inválido ou expirado.");
 
-        var result = await _userManager.ConfirmEmailAsync(user, dto.Token);
-        if (result.Succeeded)
-        {
-            return Ok(new { message = "Email confirmed successfully" });
-        }
-
-        return BadRequest("Error confirming email");
+        var result = await _userManager.ConfirmEmailAsync(user, dto.Token ?? "");
+        return result.Succeeded
+            ? Ok(new { message = "E-mail confirmado com sucesso." })
+            : BadRequest("Link de confirmação inválido ou expirado.");
     }
 
     [HttpPost("resend-confirmation-email")]
-    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ResendConfirmationEmail([FromBody] ResendConfirmationEmailDto dto)
     {
-        var user = await _userManager.FindByEmailAsync(dto.Email);
-        if (user == null)
+        const string msg = "Se o e-mail estiver cadastrado e ainda não confirmado, você receberá um novo link.";
+        var user = await FindByEmailAsync(dto.Email);
+        if (user != null && !await _userManager.IsEmailConfirmedAsync(user))
         {
-            return Ok(new { message = "If your email is registered and not confirmed, you will receive a new confirmation link." });
+            try { await SendConfirmationEmail(user); }
+            catch (Exception ex) { _logger.LogError(ex, "Falha ao reenviar confirmação"); }
         }
-
-        if (await _userManager.IsEmailConfirmedAsync(user))
-        {
-            return BadRequest("Email is already confirmed.");
-        }
-
-        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-        var confirmationLink = $"{FrontendUrl}/confirm-email?userId={user.Id}&token={System.Net.WebUtility.UrlEncode(token)}";
-
-        await _emailService.SendEmailAsync(
-            user.Name,
-            user.Email!,
-            "Confirme seu email - Arranjo Fácil",
-            $"<h1>Bem-vindo ao Arranjo Fácil!</h1><p>Por favor, confirme seu email clicando <a href='{confirmationLink}'>aqui</a>.</p>");
-
-        return Ok(new { message = "Confirmation email sent." });
+        return Ok(new { message = msg });
     }
 
     [HttpPost("forgot-password")]
-    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
     {
-        var user = await _userManager.FindByEmailAsync(dto.Email);
-        if (user == null || !(await _userManager.IsEmailConfirmedAsync(user)))
-        {
-            // Don't reveal that the user does not exist or is not confirmed
-            return Ok(new { message = "If your email is registered and confirmed, you will receive a password reset link." });
-        }
+        const string msg = "Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.";
+        var user = await FindByEmailAsync(dto.Email);
+        if (user == null || !await _userManager.IsEmailConfirmedAsync(user)) return Ok(new { message = msg });
 
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        var resetLink = $"{FrontendUrl}/reset-password?email={System.Net.WebUtility.UrlEncode(user.Email)}&token={System.Net.WebUtility.UrlEncode(token)}";
+        var link = $"{FrontendUrl}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
+        try
+        {
+            await _emailService.SendEmailAsync(user.Name, user.Email!, "Redefinição de senha - Arranjo Fácil",
+                $"<p>Recebemos um pedido para redefinir a senha da sua conta.</p>" +
+                $"<p><a href='{link}' style='display:inline-block;background:#0f1412;color:#ffffff;padding:12px 18px;border-radius:999px;text-decoration:none'>Redefinir senha</a></p>" +
+                $"<p style='color:#6b7280;font-size:13px'>Se não foi você, ignore este e-mail: sua senha continua a mesma.</p>");
+        }
+        catch (Exception ex) { _logger.LogError(ex, "Falha ao enviar redefinição de senha"); }
 
-        await _emailService.SendEmailAsync(
-            user.Name,
-            user.Email!,
-            "Redefinição de Senha - Arranjo Fácil",
-            $"<p>Para redefinir sua senha, clique <a href='{resetLink}'>aqui</a>.</p>");
-
-        return Ok(new { message = "If your email is registered and confirmed, you will receive a password reset link." });
+        return Ok(new { message = msg });
     }
 
     [HttpPost("reset-password")]
-    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
     {
-        var user = await _userManager.FindByEmailAsync(dto.Email);
-        if (user == null)
-            return BadRequest("Invalid request");
+        var user = await FindByEmailAsync(dto.Email);
+        if (user == null) return BadRequest("Link de redefinição inválido ou expirado.");
 
-        var result = await _userManager.ResetPasswordAsync(user, dto.Token, dto.NewPassword);
-        if (result.Succeeded)
+        var result = await _userManager.ResetPasswordAsync(user, dto.Token ?? "", dto.NewPassword ?? "");
+        if (!result.Succeeded)
         {
-            await _emailService.SendEmailAsync(
-                user.Name,
-                user.Email!,
-                "Senha Alterada - Arranjo Fácil",
-                $"<p>Sua senha foi alterada com sucesso.</p>");
-
-            return Ok(new { message = "Password reset successfully" });
+            var invalidToken = result.Errors.Any(e => e.Code == "InvalidToken");
+            return BadRequest(invalidToken
+                ? "Link de redefinição inválido ou expirado."
+                : string.Join(" ", result.Errors.Select(e => e.Description)));
         }
 
-        return BadRequest(result.Errors);
+        // Senha nova: encerra todas as sessões abertas (inclusive de quem tinha a senha antiga)
+        await _sessions.RevokeAllAsync(user.Id, "password-reset");
+        await _userManager.ResetAccessFailedCountAsync(user);
+
+        try
+        {
+            await _emailService.SendEmailAsync(user.Name, user.Email!, "Sua senha foi alterada - Arranjo Fácil",
+                "<p>A senha da sua conta foi alterada e você foi desconectado de todos os aparelhos.</p>" +
+                $"<p>Se não foi você, <a href='{FrontendUrl}/forgot-password'>redefina a senha agora</a>.</p>");
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Falha ao avisar troca de senha"); }
+
+        return Ok(new { message = "Senha redefinida com sucesso. Entre com a nova senha." });
     }
 
     [HttpPost("google")]
-    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResponseDto>> GoogleLogin([FromBody] GoogleLoginDto dto)
     {
+        // Só aceita tokens emitidos para O NOSSO app (audience = Client ID).
+        // Sem Client ID configurado, o login com Google fica desligado.
+        var clientId = _config["Google:ClientId"];
+        if (string.IsNullOrWhiteSpace(clientId))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "O login com Google não está disponível no momento.");
+
+        Google.Apis.Auth.GoogleJsonWebSignature.Payload payload;
         try
         {
-            var payload = await Google.Apis.Auth.GoogleJsonWebSignature.ValidateAsync(dto.Token);
-            
-            var user = await _userManager.FindByEmailAsync(payload.Email);
-
-            if (user == null)
-            {
-                var baseUsername = GenerateBaseUsername(payload.Name, payload.Email);
-                var uniqueUsername = await GenerateUniqueUsernameAsync(baseUsername);
-
-                user = new ApplicationUser
-                {
-                    UserName = uniqueUsername,
-                    Email = payload.Email,
-                    Name = payload.Name,
-                    Avatar = payload.Picture,
-                    EmailConfirmed = true, // Google users are automatically confirmed
-                    AcceptedTermsAt = DateTime.UtcNow // aceite implícito exibido junto ao botão do Google
-                };
-
-                var result = await _userManager.CreateAsync(user);
-                if (!result.Succeeded)
-                {
-                    return BadRequest(result.Errors);
-                }
-            }
-            else
-            {
-                // Update avatar if changed
-                // Só atualiza se ele não tiver enviado uma foto própria
-                if (user.Avatar != payload.Picture && (user.Avatar == null || user.Avatar.StartsWith("https://lh3.googleusercontent.com/")))
-                {
-                    user.Avatar = payload.Picture;
-                    await _userManager.UpdateAsync(user);
-                }
-            }
-
-            if (await _userManager.IsLockedOutAsync(user))
-            {
-                return Unauthorized(LockoutMessage(user));
-            }
-
-            var token = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user));
-            var refreshToken = _tokenService.GenerateRefreshToken();
-
-            user.RefreshToken = refreshToken;
-            user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(7);
-            user.LastLoginAt = DateTime.UtcNow;
-            user.LastSeenAt = DateTime.UtcNow;
-            await _userManager.UpdateAsync(user);
-
-            // Fetch favorites
-            var userWithFavorites = await _userManager.Users
-                .Include(u => u.FavoriteMusics)
-                .FirstOrDefaultAsync(u => u.Id == user.Id);
-
-            return Ok(new AuthResponseDto
-            {
-                Token = token,
-                RefreshToken = refreshToken,
-                User = new UserDto
-                {
-                    Id = user.Id,
-                    Name = user.Name,
-                    Username = user.UserName ?? user.Email!,
-                    Email = user.Email!,
-                    Avatar = user.Avatar,
-                    Bio = user.Bio,
-                    Favorites = userWithFavorites?.FavoriteMusics.Select(c => c.Id.ToString()).ToList() ?? new List<string>(),
-                    Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-                    Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
-                    Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
-                }
-            });
+            payload = await Google.Apis.Auth.GoogleJsonWebSignature.ValidateAsync(dto.Token,
+                new Google.Apis.Auth.GoogleJsonWebSignature.ValidationSettings { Audience = new[] { clientId } });
         }
         catch (Exception ex)
         {
-            return BadRequest($"Invalid Google Token: {ex.Message}");
+            _logger.LogInformation(ex, "Token do Google recusado");
+            return Unauthorized("Não foi possível entrar com o Google. Tente novamente.");
         }
+
+        if (!payload.EmailVerified || string.IsNullOrWhiteSpace(payload.Email))
+            return Unauthorized("Sua conta Google não tem um e-mail verificado.");
+
+        var user = await FindByEmailAsync(payload.Email);
+        if (user == null)
+        {
+            user = new ApplicationUser
+            {
+                UserName = await GenerateUniqueUsernameAsync(GenerateBaseUsername(payload.Name, payload.Email)),
+                Email = payload.Email,
+                Name = string.IsNullOrWhiteSpace(payload.Name) ? payload.Email.Split('@')[0] : payload.Name,
+                Avatar = payload.Picture,
+                EmailConfirmed = true, // o Google já verificou o e-mail
+                AcceptedTermsAt = DateTime.UtcNow // aceite exibido junto ao botão do Google
+            };
+            var result = await _userManager.CreateAsync(user);
+            if (!result.Succeeded)
+                return BadRequest(string.Join(" ", result.Errors.Select(e => e.Description)));
+        }
+        else
+        {
+            if (await _userManager.IsLockedOutAsync(user)) return Unauthorized(LockoutMessage(user));
+
+            // O Google verificou o e-mail: conta pendente de confirmação fica confirmada
+            if (!user.EmailConfirmed) user.EmailConfirmed = true;
+            // Só troca a foto se a pessoa não tiver enviado uma própria
+            if (user.Avatar != payload.Picture && (user.Avatar == null || user.Avatar.StartsWith("https://lh3.googleusercontent.com/")))
+                user.Avatar = payload.Picture;
+        }
+
+        return Ok(await IssueAsync(user));
     }
 
     [HttpPost("refresh")]
+    [EnableRateLimiting("auth-refresh")]
     public async Task<ActionResult<AuthResponseDto>> Refresh(RefreshTokenDto dto)
     {
-        if (dto is null)
+        var (result, userId, newToken) = await _sessions.RotateAsync(dto.RefreshToken, HttpContext);
+
+        // Compatibilidade: sessões criadas antes desta versão (token guardado no usuário)
+        if (result == RefreshResult.Invalid && userId == null)
+            (userId, newToken) = await MigrateLegacySessionAsync(dto);
+
+        if (userId == null || newToken == null)
+            return Unauthorized("Sua sessão expirou. Entre novamente.");
+
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user == null) return Unauthorized("Sua sessão expirou. Entre novamente.");
+
+        if (await _userManager.IsLockedOutAsync(user) && user.BannedAt != null)
         {
-            return BadRequest("Invalid client request");
+            await _sessions.RevokeAllAsync(user.Id, "banned");
+            return Unauthorized(LockoutMessage(user));
         }
-
-        var principal = _tokenService.GetPrincipalFromExpiredToken(dto.AccessToken);
-        if (principal == null)
-        {
-            return BadRequest("Invalid access token or refresh token");
-        }
-
-        var username = principal.Identity?.Name;
-        
-        var userId = principal.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
-        var user = await _userManager.FindByIdAsync(userId!);
-
-        if (user == null || user.RefreshToken != dto.RefreshToken || user.RefreshTokenExpiryTime <= DateTime.UtcNow
-            || await _userManager.IsLockedOutAsync(user))
-        {
-            return BadRequest("Invalid access token or refresh token");
-        }
-
-        var newAccessToken = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user));
-        var newRefreshToken = _tokenService.GenerateRefreshToken();
-
-        user.RefreshToken = newRefreshToken;
-        await _userManager.UpdateAsync(user);
 
         return Ok(new AuthResponseDto
         {
-            Token = newAccessToken,
-            RefreshToken = newRefreshToken,
-            User = new UserDto
-            {
-                Id = user.Id,
-                Name = user.Name,
-                Username = user.UserName ?? user.Email!,
-                Email = user.Email!,
-                Avatar = user.Avatar,
-                Bio = user.Bio,
-                Favorites = _userManager.Users.Include(u => u.FavoriteMusics).Where(u => u.Id == user.Id).SelectMany(u => u.FavoriteMusics).Select(m => m.Id.ToString()).ToList(),
-                Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-                Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
-                Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
-            }
+            Token = _tokenService.GenerateToken(user, await _userManager.GetRolesAsync(user)),
+            RefreshToken = newToken,
+            User = await BuildUserDto(user),
         });
     }
 
+    private async Task<(string? userId, string? token)> MigrateLegacySessionAsync(RefreshTokenDto dto)
+    {
+        var principal = _tokenService.GetPrincipalFromExpiredToken(dto.AccessToken);
+        var id = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (id == null || string.IsNullOrEmpty(dto.RefreshToken)) return (null, null);
+
+        var user = await _userManager.FindByIdAsync(id);
+        if (user?.RefreshToken == null || user.RefreshToken != dto.RefreshToken || user.RefreshTokenExpiryTime <= DateTime.UtcNow)
+            return (null, null);
+
+        user.RefreshToken = null;
+        user.RefreshTokenExpiryTime = null;
+        await _userManager.UpdateAsync(user);
+        return (user.Id, await _sessions.CreateAsync(user.Id, HttpContext));
+    }
+
+    /// <summary>Sai deste aparelho (encerra a sessão do refresh token informado).</summary>
+    [HttpPost("logout")]
+    [EnableRateLimiting("auth-refresh")]
+    public async Task<IActionResult> Logout([FromBody] LogoutDto dto)
+    {
+        await _sessions.RevokeAsync(dto.RefreshToken ?? "");
+        return NoContent();
+    }
+
+    /// <summary>Sai de todos os aparelhos.</summary>
+    [HttpPost("logout-all")]
+    [Authorize]
+    public async Task<IActionResult> LogoutAll()
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        await _sessions.RevokeAllAsync(id, "logout-all");
+        return NoContent();
+    }
+
+    /// <summary>Aparelhos conectados à conta.</summary>
+    [HttpGet("sessions")]
+    [Authorize]
+    public async Task<IActionResult> Sessions()
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var now = DateTime.UtcNow;
+        var list = await _context.UserSessions.AsNoTracking()
+            .Where(s => s.UserId == id && s.RevokedAt == null && s.ExpiresAt > now)
+            .OrderByDescending(s => s.LastUsedAt)
+            .Select(s => new { s.Id, s.UserAgent, s.CreatedAt, s.LastUsedAt })
+            .ToListAsync();
+        return Ok(list);
+    }
+
+    [HttpDelete("sessions/{sessionId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> RevokeSession(Guid sessionId)
+    {
+        var id = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var changed = await _context.UserSessions
+            .Where(s => s.Id == sessionId && s.UserId == id && s.RevokedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAt, DateTime.UtcNow).SetProperty(s => s.RevokedReason, "user"));
+        return changed == 0 ? NotFound() : NoContent();
+    }
+
     [HttpGet("me")]
-    [Microsoft.AspNetCore.Authorization.Authorize]
+    [Authorize]
     public async Task<ActionResult<UserDto>> Me()
     {
-        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId == null) return Unauthorized();
 
-        var user = await _userManager.Users
-            .Include(u => u.FavoriteMusics)
-            .FirstOrDefaultAsync(u => u.Id == userId);
-
+        var user = await _userManager.FindByIdAsync(userId);
         if (user == null) return NotFound();
+
+        if (await _userManager.IsLockedOutAsync(user) && user.BannedAt != null) return Unauthorized(LockoutMessage(user));
 
         // Marca atividade (no máximo 1 escrita a cada 10 min)
         if (user.LastSeenAt == null || user.LastSeenAt < DateTime.UtcNow.AddMinutes(-10))
@@ -417,58 +430,34 @@ public class AuthController : ControllerBase
             await _userManager.UpdateAsync(user);
         }
 
-        if (await _userManager.IsLockedOutAsync(user) && user.BannedAt != null) return Unauthorized(LockoutMessage(user));
-
-        return Ok(new UserDto
-        {
-            Id = user.Id,
-            Name = user.Name,
-            Username = user.UserName ?? user.Email!,
-            Email = user.Email!,
-            Avatar = user.Avatar,
-            Bio = user.Bio,
-            Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
-            Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
-            Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
-            Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
-        });
+        return Ok(await BuildUserDto(user));
     }
 
-    private string GenerateBaseUsername(string name, string email)
+    private static string GenerateBaseUsername(string? name, string email)
     {
-        if (!string.IsNullOrWhiteSpace(name))
+        static string Clean(string s)
         {
-            // Remove accents and special characters, keep only letters and numbers
-            var normalized = name.ToLower().Normalize(System.Text.NormalizationForm.FormD);
-            var chars = normalized.Where(c => char.IsLetterOrDigit(c)).ToArray();
-            var username = new string(chars);
-            
-            if (username.Length > 0) return username;
+            // Remove acentos e mantém só letras a-z e números
+            var d = s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+            return new string(d.Where(c => c is >= 'a' and <= 'z' or >= '0' and <= '9').ToArray());
         }
 
-        // Fallback to email prefix
-        return email.Split('@')[0].ToLower().Replace(".", "").Replace("_", "");
+        var fromName = string.IsNullOrWhiteSpace(name) ? "" : Clean(name);
+        var baseName = fromName.Length >= 3 ? fromName : Clean(email.Split('@')[0]);
+        if (baseName.Length < 3) baseName = "musico" + baseName;
+        return baseName.Length > 24 ? baseName[..24] : baseName;
     }
 
     private async Task<string> GenerateUniqueUsernameAsync(string baseUsername)
     {
         var username = baseUsername;
-        var counter = 1;
-
-        while (ReservedUsernameValidator.IsReserved(username) || await _userManager.Users.AnyAsync(u => u.UserName == username))
+        for (var counter = 1; counter <= 1000; counter++)
         {
-            // Append random number or increment
+            var normalized = _userManager.NormalizeName(username);
+            if (!ReservedUsernameValidator.IsReserved(username) && !await _userManager.Users.AnyAsync(u => u.NormalizedUserName == normalized))
+                return username;
             username = $"{baseUsername}{counter}";
-            counter++;
-            
-            // Safety break if too many iterations (unlikely)
-            if (counter > 1000)
-            {
-                username = $"{baseUsername}{Guid.NewGuid().ToString().Substring(0, 4)}";
-                break;
-            }
         }
-
-        return username;
+        return $"{baseUsername}{Guid.NewGuid().ToString("N")[..6]}";
     }
 }

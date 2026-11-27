@@ -109,6 +109,9 @@ export const useStore = create<AppState>((set, get) => ({
         }
     },
     logout: () => {
+        // Encerra a sessão deste aparelho no servidor (sem esperar a resposta)
+        const refreshToken = localStorage.getItem('refreshToken');
+        if (refreshToken) api.post('/auth/logout', { refreshToken }).catch(() => { /* já saiu localmente */ });
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
         set({ currentUser: null, isAuthenticated: false });
@@ -122,9 +125,15 @@ export const useStore = create<AppState>((set, get) => ({
         try {
             const response = await api.get('/auth/me');
             set({ currentUser: response.data, isAuthenticated: true });
-        } catch (error) {
-            localStorage.removeItem('token');
-            set({ isAuthenticated: false, currentUser: null });
+        } catch (error: any) {
+            // Só sai da conta se o servidor recusou a sessão. Falha de rede (API acordando,
+            // internet ruim) não pode deslogar ninguém.
+            const status = error?.response?.status;
+            if (status === 401 || status === 403) {
+                localStorage.removeItem('token');
+                localStorage.removeItem('refreshToken');
+                set({ isAuthenticated: false, currentUser: null });
+            }
         } finally {
             set({ isAuthChecking: false });
         }

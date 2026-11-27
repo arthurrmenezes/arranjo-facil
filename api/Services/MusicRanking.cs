@@ -14,6 +14,9 @@ namespace ArranjoFacil.API.Services;
 /// </summary>
 public static class MusicRanking
 {
+    /// <summary>Categorias oficiais (mesma lista do site).</summary>
+    public static readonly HashSet<string> Categories = new() { "Sertanejo", "Gospel", "MPB", "Rock", "Pop", "Pagode", "Samba", "Forró", "Outros" };
+
     public static IQueryable<MusicDto> Project(IQueryable<Music> q) => q.Select(m => new MusicDto
     {
         Id = m.Id, Title = m.Title, Artist = m.Artist, OriginalKey = m.OriginalKey, Tuning = m.Tuning,

@@ -35,8 +35,9 @@ export const ResetPassword = () => {
             await resetPassword(email, token, newPassword);
             toast('Senha alterada com sucesso!', 'success');
             navigate('/login');
-        } catch (error) {
-            toast('Erro ao redefinir senha. O link pode ter expirado.', 'error');
+        } catch (error: any) {
+            // Mostra o motivo real (ex.: senha muito comum, link expirado)
+            toast(typeof error?.response?.data === 'string' ? error.response.data : 'Erro ao redefinir senha. O link pode ter expirado.', 'error');
         }
     };
 
@@ -75,7 +76,7 @@ export const ResetPassword = () => {
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder="••••••••"
-                        minLength={6}
+                        minLength={8}
                     />
                     <Input
                         label="Confirmar Nova Senha"
@@ -84,7 +85,7 @@ export const ResetPassword = () => {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="••••••••"
-                        minLength={6}
+                        minLength={8}
                     />
 
                     <Button

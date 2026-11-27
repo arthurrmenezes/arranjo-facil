@@ -10,6 +10,7 @@ public partial class AdminController
     [HttpGet("metrics")]
     public async Task<ActionResult<AdminMetricsDto>> GetMetrics([FromQuery] int days = 30)
     {
+        var nowUtc = DateTimeOffset.UtcNow;
         days = Math.Clamp(days, 7, 365);
         var now = DateTime.UtcNow;
         var start = now.Date.AddDays(-(days - 1));
@@ -117,7 +118,7 @@ public partial class AdminController
             AvgMusicsPerAuthor = authors == 0 ? 0 : Math.Round((double)totalMusics / authors, 1),
             OpenReports = await _context.Reports.CountAsync(r => r.Status == "open"),
             HiddenContent = await _context.Musics.CountAsync(m => m.IsHidden) + await _context.Playlists.CountAsync(p => p.IsHidden),
-            BannedUsers = await _context.Users.CountAsync(u => u.BannedAt != null && u.LockoutEnd > DateTimeOffset.UtcNow),
+            BannedUsers = await _context.Users.CountAsync(u => u.BannedAt != null && u.LockoutEnd > nowUtc),
         };
     }
 }

@@ -5,6 +5,7 @@ import { Input } from '../components/ui/Input';
 import { useStore } from '../store/useStore';
 import { useToast } from '../components/ui/Toast';
 import { ImageUpload } from '../components/ui/ImageUpload';
+import { ActiveSessions } from '../components/settings/ActiveSessions';
 import { User as UserIcon } from 'lucide-react';
 
 export const Settings = () => {
@@ -114,6 +115,9 @@ export const Settings = () => {
                         disabled
                         className="opacity-60 cursor-not-allowed"
                     />
+                    <div className="pt-4 border-t border-gray-100 dark:border-dark-border">
+                        <ActiveSessions />
+                    </div>
                     <div className="pt-4 border-t border-gray-100 dark:border-dark-border">
                         <h3 className="text-sm font-medium text-red-600 mb-2">Zona de Perigo</h3>
                         <Button variant="danger" size="sm" onClick={handleDeleteAccount}>Excluir conta</Button>

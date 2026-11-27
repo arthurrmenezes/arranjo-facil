@@ -17,10 +17,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<MusicView> MusicViews { get; set; }
     public DbSet<ModerationLog> ModerationLogs { get; set; }
     public DbSet<StoredImage> Images { get; set; }
+    public DbSet<UserSession> UserSessions { get; set; }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        // Só nos testes automatizados (SQLite em memória): o SQLite não compara DateTimeOffset,
+        // então guardamos como número. Em produção (PostgreSQL) nada muda.
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            foreach (var prop in builder.Model.GetEntityTypes().SelectMany(t => t.GetProperties())
+                         .Where(p => p.ClrType == typeof(DateTimeOffset) || p.ClrType == typeof(DateTimeOffset?)))
+                prop.SetValueConverter(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.DateTimeOffsetToBinaryConverter());
+        }
 
         // User -> Music (Author)
         builder.Entity<ApplicationUser>()
@@ -70,6 +80,18 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<ModerationLog>().HasIndex(l => l.CreatedAt);
         builder.Entity<StoredImage>(e => { e.ToTable("Images"); e.HasIndex(i => new { i.OwnerId, i.CreatedAt }); });
+        builder.Entity<UserSession>(e =>
+        {
+            e.HasIndex(s => s.TokenHash).IsUnique();
+            e.HasIndex(s => s.PreviousTokenHash);
+            e.HasIndex(s => new { s.UserId, s.RevokedAt });
+            e.Property(s => s.TokenHash).HasMaxLength(64);
+            e.Property(s => s.PreviousTokenHash).HasMaxLength(64);
+            e.Property(s => s.UserAgent).HasMaxLength(300);
+            e.Property(s => s.RevokedReason).HasMaxLength(40);
+            // Apagar a conta apaga as sessões
+            e.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<ApplicationUser>().HasIndex(u => u.CreatedAt);
         builder.Entity<ApplicationUser>().HasIndex(u => u.LastSeenAt);
         builder.Entity<Music>().HasIndex(m => m.CreatedAt);

@@ -48,31 +48,35 @@ public class TokenService
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public string GenerateRefreshToken()
-    {
-        return Guid.NewGuid().ToString();
-    }
-
+    /// <summary>
+    /// Lê um token de acesso já vencido (só para migrar sessões antigas).
+    /// Confere assinatura, emissor e algoritmo; devolve null se algo estiver errado.
+    /// </summary>
     public ClaimsPrincipal? GetPrincipalFromExpiredToken(string? token)
     {
-        var jwtSettings = _configuration.GetSection("JwtSettings");
-        var secretKey = jwtSettings.GetValue<string>("Secret");
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 4096) return null;
 
+        var jwtSettings = _configuration.GetSection("JwtSettings");
         var tokenValidationParameters = new TokenValidationParameters
         {
-            ValidateAudience = false,
-            ValidateIssuer = false,
+            ValidateAudience = true,
+            ValidAudience = jwtSettings.GetValue<string>("Audience"),
+            ValidateIssuer = true,
+            ValidIssuer = jwtSettings.GetValue<string>("Issuer"),
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey!)),
-            ValidateLifetime = false // Here we are validating an expired token
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.GetValue<string>("Secret")!)),
+            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+            ValidateLifetime = false // o token está vencido de propósito
         };
 
-        var tokenHandler = new JwtSecurityTokenHandler();
-        var principal = tokenHandler.ValidateToken(token, tokenValidationParameters, out SecurityToken securityToken);
-
-        if (securityToken is not JwtSecurityToken jwtSecurityToken || !jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase))
-            throw new SecurityTokenException("Invalid token");
-
-        return principal;
+        try
+        {
+            var principal = new JwtSecurityTokenHandler().ValidateToken(token, tokenValidationParameters, out var securityToken);
+            return securityToken is JwtSecurityToken jwt && jwt.Header.Alg == SecurityAlgorithms.HmacSha256 ? principal : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

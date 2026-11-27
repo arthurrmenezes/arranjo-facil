@@ -74,6 +74,7 @@ public partial class AdminController
     /// <summary>Preenche título, dono e estado do alvo de cada denúncia + quantas denúncias abertas ele tem.</summary>
     private async Task FillTargets(List<AdminReportDto> reports)
     {
+        var nowUtc = DateTimeOffset.UtcNow;
         var musicIds = reports.Where(r => r.TargetType == ReportTargets.Music).Select(r => Guid.TryParse(r.TargetId, out var g) ? g : Guid.Empty).ToList();
         var playlistIds = reports.Where(r => r.TargetType == ReportTargets.Playlist).Select(r => Guid.TryParse(r.TargetId, out var g) ? g : Guid.Empty).ToList();
         var userIds = reports.Where(r => r.TargetType == ReportTargets.User).Select(r => r.TargetId).ToList();
@@ -83,7 +84,7 @@ public partial class AdminController
         var playlists = await _context.Playlists.Where(p => playlistIds.Contains(p.Id))
             .Select(p => new { Id = p.Id.ToString(), p.Title, p.AuthorId, Owner = p.Author!.Name, p.IsHidden }).ToListAsync();
         var users = await _context.Users.Where(u => userIds.Contains(u.Id))
-            .Select(u => new { u.Id, u.Name, Banned = u.BannedAt != null && u.LockoutEnd > DateTimeOffset.UtcNow }).ToListAsync();
+            .Select(u => new { u.Id, u.Name, Banned = u.BannedAt != null && u.LockoutEnd > nowUtc }).ToListAsync();
 
         var keys = reports.Select(r => r.TargetType + ":" + r.TargetId).Distinct().ToList();
         var openCounts = await _context.Reports.Where(r => r.Status == "open" && keys.Contains(r.TargetType + ":" + r.TargetId))

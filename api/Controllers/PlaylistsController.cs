@@ -199,14 +199,17 @@ public class PlaylistsController : ControllerBase
         playlist.Title = dto.Title.Trim();
         playlist.Description = dto.Description;
         playlist.Visibility = dto.Visibility == "private" ? "private" : "public";
+        string? oldCover = null;
         if (dto.Cover != null && dto.Cover != playlist.Cover)
         {
             var (ok, value) = await ResolveCoverAsync(dto.Cover, playlist.AuthorId);
             if (!ok) return BadRequest("Envie a capa pelo botão de upload.");
+            oldCover = playlist.Cover;
             playlist.Cover = value;
         }
         playlist.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
+        if (oldCover != null) await ImagesController.DeleteIfUnusedAsync(_context, oldCover);
         return NoContent();
     }
 

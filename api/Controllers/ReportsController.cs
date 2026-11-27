@@ -77,11 +77,17 @@ public class ReportsController : ControllerBase
         });
         await _context.SaveChangesAsync();
 
-        await NotifyAdminsAsync(dto, userId);
+        // Avisa os admins só na primeira denúncia do item na última hora (evita encher a caixa de e-mail)
+        var recentOnTarget = await _context.Reports.CountAsync(r => r.TargetType == dto.TargetType && r.TargetId == dto.TargetId && r.CreatedAt >= DateTime.UtcNow.AddHours(-1));
+        if (recentOnTarget <= 1) await NotifyAdminsAsync(dto, userId);
 
         // Várias pessoas diferentes denunciaram? Oculta preventivamente até um admin revisar.
+        // Só contam contas "de verdade": e-mail confirmado e mais de 7 dias de cadastro.
+        // Assim, 3 contas recém-criadas não conseguem tirar do ar o conteúdo de outra pessoa.
+        var trustedSince = DateTime.UtcNow.AddDays(-7);
         var distinctReporters = await _context.Reports
             .Where(r => r.TargetType == dto.TargetType && r.TargetId == dto.TargetId && r.Status == "open")
+            .Where(r => r.Reporter != null && r.Reporter.EmailConfirmed && r.Reporter.CreatedAt <= trustedSince)
             .Select(r => r.ReporterId).Distinct().CountAsync();
 
         if (distinctReporters >= _moderation.AutoHideReportThreshold)

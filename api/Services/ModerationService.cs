@@ -108,7 +108,7 @@ public class ModerationService
         if (string.IsNullOrEmpty(ua) || System.Text.RegularExpressions.Regex.IsMatch(ua, "bot|crawl|spider|slurp|preview|curl|wget|python|headless", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             return;
 
-        var viewerKey = userId ?? "anon:" + Hash($"{http.Connection.RemoteIpAddress}|{ua}");
+        var viewerKey = userId ?? "anon:" + Hash($"{ClientIp.Get(http)}|{ua}");
         var since = DateTime.UtcNow.AddHours(-6);
         var seen = await _context.MusicViews.AnyAsync(v => v.MusicId == music.Id && v.ViewerKey == viewerKey && v.ViewedAt >= since);
         if (seen) return;

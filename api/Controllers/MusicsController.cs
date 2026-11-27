@@ -99,6 +99,10 @@ public class MusicsController : ControllerBase
         [FromQuery] int limit = 100)
     {
         limit = Math.Clamp(limit, 1, 100);
+        // Só valores conhecidos: evita encher o cache com categorias inventadas
+        if (period is not ("trending" or "all")) period = "trending";
+        if (category == "Todas") category = null;
+        if (!string.IsNullOrWhiteSpace(category) && !MusicRanking.Categories.Contains(category)) return Ok(Array.Empty<MusicDto>());
         var key = $"top:{period}:{category}:{limit}";
         var list = await cache.GetOrCreateAsync(key, async e =>
         {
