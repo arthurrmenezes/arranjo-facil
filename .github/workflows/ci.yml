@@ -45,3 +45,39 @@ jobs:
       - run: npm run lint
       - name: Auditoria de pacotes
         run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Imagem Docker - sobe e roda sem root
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir a imagem
+        run: docker build -t arranjo-api api
+      - name: Subir a imagem (aplica as migrações num Postgres de teste)
+        run: |
+          docker run -d --name api --network host \
+            -e ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=ci;Username=postgres;Password=ci" \
+            -e JwtSettings__Secret="chave-de-teste-do-ci-0123456789-abcdefghijklmnopqrstuvwxyz" \
+            arranjo-api
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:8080/api/health && break
+            sleep 2
+          done
+          curl -fs http://localhost:8080/api/health || { echo "A API não subiu:"; docker logs api; exit 1; }
+      - name: Conferir que não roda como root
+        run: |
+          uid=$(docker exec api id -u)
+          echo "A API roda com o usuário de id $uid"
+          [ "$uid" != "0" ] || { echo "A API está rodando como root"; exit 1; }

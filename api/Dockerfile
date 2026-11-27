@@ -1,11 +1,11 @@
-# Use the official ASP.NET Core runtime image
+# Imagem de execução: ASP.NET Core 10
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 WORKDIR /app
-EXPOSE 80
-EXPOSE 443
+# A imagem já escuta na porta 8080 (ASPNETCORE_HTTP_PORTS) e traz o usuário "app" sem privilégios.
+# Portas abaixo de 1024 exigiriam root, por isso só a 8080 é exposta.
 EXPOSE 8080
 
-# Use the SDK image for building
+# Imagem de build: SDK 10
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY ["ArranjoFacil.API.csproj", "./"]
@@ -20,4 +20,7 @@ RUN dotnet publish "ArranjoFacil.API.csproj" -c Release -o /app/publish /p:UseAp
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+# Roda sem root: se alguém explorar uma falha da API, não ganha controle total do container.
+# A API só lê os próprios arquivos e não grava nada em disco, então não precisa de mais permissões.
+USER $APP_UID
 ENTRYPOINT ["dotnet", "ArranjoFacil.API.dll"]
