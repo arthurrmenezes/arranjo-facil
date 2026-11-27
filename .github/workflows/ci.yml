@@ -31,7 +31,7 @@ jobs:
           ! grep -q "Critical\|High" audit.txt
 
   web:
-    name: Site (React) - tipos e build
+    name: Site (React) - testes, tipos e build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +40,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: npm run build
       # O lint ainda tem pendências antigas (uso de "any"): roda e mostra, mas não bloqueia
       - run: npm run lint
