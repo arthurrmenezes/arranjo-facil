@@ -102,7 +102,7 @@ public class StormContentTests : StormBase
 
     // ───────── Visualizações ─────────
 
-    [Fact(Skip = "ACHADO S25: 40 visualizações do mesmo IP só trocando o user-agent")]
+    [Fact]
     public async Task Visualizacoes_nao_inflam_trocando_o_user_agent()
     {
         var author = await NewUser();
@@ -139,7 +139,7 @@ public class StormContentTests : StormBase
 
     // ───────── Cifras: campos e limites ─────────
 
-    [Theory(Skip = "ACHADO B15: valor desconhecido de visibilidade vira público")]
+    [Theory]
     [InlineData("PRIVATE"), InlineData("Private"), InlineData(" private"), InlineData("privada"), InlineData("hidden"), InlineData("0"), InlineData("")]
     public async Task Visibilidade_estranha_nao_vira_publica_por_acidente(string visibility)
     {
@@ -286,7 +286,7 @@ public class StormContentTests : StormBase
         Assert.True(broken.Count == 0, "PUT /order com ids repetidos/estranhos: " + string.Join(" | ", broken));
     }
 
-    [Fact(Skip = "ACHADO B15: o tom na playlist aceita qualquer texto")]
+    [Fact]
     public async Task Tom_da_musica_na_playlist_so_aceita_tons_validos()
     {
         var u = await NewUser();

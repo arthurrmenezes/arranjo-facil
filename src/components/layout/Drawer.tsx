@@ -4,6 +4,7 @@ import { useStore } from '../../store/useStore';
 import { Button } from '../ui/Button';
 import { Avatar } from '../ui/Avatar';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { useEscape } from '../../lib/useEscape';
 
 interface MobileDrawerProps {
     isOpen: boolean;
@@ -13,6 +14,7 @@ interface MobileDrawerProps {
 export const Drawer = ({ isOpen, onClose }: MobileDrawerProps) => {
     const navigate = useNavigate();
     const { currentUser, isAuthenticated, logout } = useStore();
+    useEscape(isOpen, onClose);
 
     if (!isOpen) return null;
 

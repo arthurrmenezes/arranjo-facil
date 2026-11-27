@@ -466,6 +466,7 @@ public partial class AdminController : ControllerBase
     [HttpPost("musics")]
     public async Task<ActionResult<AdminMusicDto>> CreateMusic(AdminSaveMusicDto dto)
     {
+        if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
         var authorId = string.IsNullOrWhiteSpace(dto.AuthorId) ? CurrentUserId! : dto.AuthorId;
         if (!await _context.Users.AnyAsync(u => u.Id == authorId)) return BadRequest("Autor não encontrado.");
 
@@ -482,6 +483,7 @@ public partial class AdminController : ControllerBase
     {
         var music = await _context.Musics.Include(m => m.Author).FirstOrDefaultAsync(m => m.Id == id);
         if (music == null) return NotFound();
+        if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
 
         if (!string.IsNullOrWhiteSpace(dto.AuthorId) && dto.AuthorId != music.AuthorId)
         {
@@ -540,7 +542,7 @@ public partial class AdminController : ControllerBase
         music.OriginalKey = dto.OriginalKey;
         music.Tuning = dto.Tuning;
         music.Category = dto.Category;
-        music.Visibility = dto.Visibility == "private" ? "private" : "public";
+        music.Visibility = ContentRules.NormalizeVisibility(dto.Visibility) ?? "private";
         music.Tags = dto.Tags ?? new();
         music.UpdatedAt = DateTime.UtcNow;
     }
@@ -656,6 +658,8 @@ public partial class AdminController : ControllerBase
         var p = await _context.Playlists.FindAsync(id);
         if (p == null) return NotFound();
         if (string.IsNullOrWhiteSpace(dto.Title)) return BadRequest("Título obrigatório.");
+        var playlistVisibility = ContentRules.NormalizeVisibility(dto.Visibility);
+        if (playlistVisibility == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
 
         p.Title = dto.Title.Trim();
         p.Description = dto.Description;
@@ -664,7 +668,7 @@ public partial class AdminController : ControllerBase
             p.Cover = null;
             _moderation.Log(User, "edit", "playlist", id.ToString(), p.Title, "capa removida");
         }
-        p.Visibility = dto.Visibility == "private" ? "private" : "public";
+        p.Visibility = playlistVisibility;
         if (!string.IsNullOrWhiteSpace(dto.AuthorId) && dto.AuthorId != p.AuthorId)
         {
             if (!await _context.Users.AnyAsync(u => u.Id == dto.AuthorId)) return BadRequest("Autor não encontrado.");

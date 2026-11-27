@@ -39,8 +39,12 @@ public class PlaylistsController : ControllerBase
         return await ImagesController.IsImageOwnedByAsync(_context, cover, userId) ? (true, cover) : (false, null);
     }
 
-    /// <summary>Projeção leve para listagens (sem conteúdo das cifras).</summary>
-    internal static IQueryable<PlaylistDto> ProjectSummary(IQueryable<Playlist> q) => q.Select(p => new PlaylistDto
+    /// <summary>
+    /// Projeção leve para listagens (sem conteúdo das cifras). A contagem e os ids das músicas seguem a MESMA regra do detalhe:
+    /// quem olha só conta as músicas públicas e não ocultas, mais as suas próprias (o admin vê todas).
+    /// Sem isso, uma playlist pública revelava os ids e a quantidade de músicas privadas do dono.
+    /// </summary>
+    internal static IQueryable<PlaylistDto> ProjectSummary(IQueryable<Playlist> q, string? viewerId, bool isAdmin) => q.Select(p => new PlaylistDto
     {
         Id = p.Id,
         Title = p.Title,
@@ -53,8 +57,11 @@ public class PlaylistsController : ControllerBase
         UpdatedAt = p.UpdatedAt,
         AuthorId = p.AuthorId,
         Author = p.Author == null ? null : new PublicUserDto { Id = p.Author.Id, Name = p.Author.Name, Username = p.Author.UserName ?? "", Avatar = p.Author.Avatar },
-        MusicsCount = p.Tracks.Count,
-        MusicIds = p.Tracks.Select(t => t.MusicId).ToList(),
+        MusicsCount = p.Tracks.Count(t => t.Music != null && (isAdmin || t.Music.AuthorId == viewerId || (t.Music.Visibility == "public" && !t.Music.IsHidden))),
+        MusicIds = p.Tracks
+            .Where(t => t.Music != null && (isAdmin || t.Music.AuthorId == viewerId || (t.Music.Visibility == "public" && !t.Music.IsHidden)))
+            .OrderBy(t => t.Position).ThenBy(t => t.AddedAt)
+            .Select(t => t.MusicId).ToList(),
     });
 
     [HttpGet]
@@ -96,7 +103,7 @@ public class PlaylistsController : ControllerBase
             _ => query.OrderByDescending(p => p.CreatedAt),
         };
 
-        return await ProjectSummary(query.Take(limit)).ToListAsync();
+        return await ProjectSummary(query.Take(limit), userId, IsAdmin).ToListAsync();
     }
 
     [HttpGet("{id:guid}")]
@@ -155,6 +162,8 @@ public class PlaylistsController : ControllerBase
     public async Task<ActionResult<PlaylistDto>> CreatePlaylist(SavePlaylistDto dto)
     {
         var userId = _userManager.GetUserId(User)!;
+        var visibility = ContentRules.NormalizeVisibility(dto.Visibility);
+        if (visibility == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
 
         // Um pedido por vez por usuário (veja MusicsController.CreateMusic)
         using var creationLock = await _locks.AcquireAsync("create:" + userId);
@@ -176,7 +185,7 @@ public class PlaylistsController : ControllerBase
         {
             Title = dto.Title.Trim(),
             Description = dto.Description,
-            Visibility = dto.Visibility == "private" ? "private" : "public",
+            Visibility = visibility,
             AuthorId = userId,
             Cover = cover,
             CreatedAt = DateTime.UtcNow,
@@ -186,7 +195,7 @@ public class PlaylistsController : ControllerBase
         _moderation.RecordCreation(userId, "playlist"); // conta para o limite diário mesmo se a playlist for apagada depois
         await _context.SaveChangesAsync();
 
-        var result = await ProjectSummary(_context.Playlists.Where(p => p.Id == playlist.Id)).FirstAsync();
+        var result = await ProjectSummary(_context.Playlists.Where(p => p.Id == playlist.Id), userId, IsAdmin).FirstAsync();
         result.Musics = new();
         return CreatedAtAction(nameof(GetPlaylist), new { id = playlist.Id }, result);
     }
@@ -198,12 +207,14 @@ public class PlaylistsController : ControllerBase
         var playlist = await _context.Playlists.FindAsync(id);
         if (playlist == null) return NotFound();
         if (playlist.AuthorId != _userManager.GetUserId(User)) return Forbid();
+        var visibility = ContentRules.NormalizeVisibility(dto.Visibility);
+        if (visibility == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
         if (_moderation.FindBlockedWord(dto.Title, dto.Description) != null)
             return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
 
         playlist.Title = dto.Title.Trim();
         playlist.Description = dto.Description;
-        playlist.Visibility = dto.Visibility == "private" ? "private" : "public";
+        playlist.Visibility = visibility;
         string? oldCover = null;
         if (dto.Cover != null && dto.Cover != playlist.Cover)
         {
@@ -312,6 +323,7 @@ public class PlaylistsController : ControllerBase
             .FirstOrDefaultAsync(t => t.PlaylistId == id && t.MusicId == musicId);
         if (track == null) return NotFound();
         if (track.Playlist!.AuthorId != _userManager.GetUserId(User)) return Forbid();
+        if (!ContentRules.IsValidKey(dto.Key)) return BadRequest(ContentRules.InvalidKeyMessage);
 
         track.Key = string.IsNullOrWhiteSpace(dto.Key) ? null : dto.Key.Trim();
         await _context.SaveChangesAsync();

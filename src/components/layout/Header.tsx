@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useEscape } from '../../lib/useEscape';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Search, Menu, Music, User as UserIcon, LogOut, Settings, ListMusic, FileText, Shield, Plus } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -14,6 +15,7 @@ export const Header = () => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+    useEscape(isProfileMenuOpen, () => setIsProfileMenuOpen(false));
 
     const handleSearch = (e: FormEvent) => {
         e.preventDefault();

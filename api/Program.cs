@@ -234,7 +234,9 @@ app.UseCors("Site");
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Usuário banido com token ainda válido não consegue criar/alterar nada
+// Token ainda válido de uma conta banida ou EXCLUÍDA não consegue criar/alterar nada.
+// (Conta excluída: o token vale por até 15 minutos; sem esta conferência, criar playlist ou denunciar
+// batia na chave estrangeira do banco e virava erro 500.)
 app.Use(async (ctx, next) =>
 {
     if (!HttpMethods.IsGet(ctx.Request.Method) && ctx.User.Identity?.IsAuthenticated == true)
@@ -243,9 +245,15 @@ app.Use(async (ctx, next) =>
         if (uid != null)
         {
             var db = ctx.RequestServices.GetRequiredService<ApplicationDbContext>();
-            var nowUtc = DateTimeOffset.UtcNow;
-            var banned = await db.Users.AnyAsync(u => u.Id == uid && u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > nowUtc);
-            if (banned)
+            var account = await db.Users.AsNoTracking().Where(u => u.Id == uid)
+                .Select(u => new { u.BannedAt, u.LockoutEnd }).FirstOrDefaultAsync();
+            if (account == null)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await ctx.Response.WriteAsync("Conta não encontrada.");
+                return;
+            }
+            if (account.BannedAt != null && account.LockoutEnd != null && account.LockoutEnd > DateTimeOffset.UtcNow)
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await ctx.Response.WriteAsync("Conta suspensa.");

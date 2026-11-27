@@ -330,7 +330,7 @@ public class StormAuthzTests : StormBase
         Assert.Equal(HttpStatusCode.OK, (await C.Send(HttpMethod.Get, $"/api/playlists/{privPl}", token: o.Access)).StatusCode);
     }
 
-    [Fact(Skip = "ACHADO S21: a listagem de playlists conta/lista músicas privadas do dono")]
+    [Fact]
     public async Task Playlist_publica_nao_conta_nem_lista_as_musicas_privadas_do_dono()
     {
         var o = await NewUser();
@@ -348,7 +348,7 @@ public class StormAuthzTests : StormBase
             $"a listagem mostra {inList.GetProperty("musicsCount").GetInt32()} músicas, mas o detalhe mostra 1: revela quantas músicas privadas o dono tem na playlist");
     }
 
-    [Fact(Skip = "ACHADO S21: ids de músicas privadas/ocultas aparecem na playlist pública")]
+    [Fact]
     public async Task Playlist_publica_nao_revela_ids_de_musicas_privadas_ou_ocultas()
     {
         var o = await NewUser();
@@ -369,7 +369,7 @@ public class StormAuthzTests : StormBase
         Assert.True(leaks.Count == 0, string.Join(" | ", leaks));
     }
 
-    [Fact(Skip = "ACHADO S21: o perfil lista ids de cifras favoritadas que depois ficaram privadas")]
+    [Fact]
     public async Task Perfil_publico_nao_lista_favoritos_que_viraram_privados()
     {
         var owner = await NewUser();

@@ -132,7 +132,9 @@ public class ModerationService
         if (string.IsNullOrEmpty(ua) || System.Text.RegularExpressions.Regex.IsMatch(ua, "bot|crawl|spider|slurp|preview|curl|wget|python|headless", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             return;
 
-        var viewerKey = userId ?? "anon:" + Hash($"{ClientIp.Get(http)}|{ua}");
+        // Visitante sem conta: pelo IP. Antes entrava também o user-agent, e quem trocava esse texto a cada pedido
+        // conseguia uma visualização nova a cada vez (dava para inflar o ranking "Em alta" com um IP só).
+        var viewerKey = userId ?? "anon:" + Hash(ClientIp.Get(http));
         var since = DateTime.UtcNow.AddHours(-6);
         var seen = await _context.MusicViews.AnyAsync(v => v.MusicId == music.Id && v.ViewerKey == viewerKey && v.ViewedAt >= since);
         if (seen) return;

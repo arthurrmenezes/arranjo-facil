@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useEscape } from '../lib/useEscape';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Save, ArrowLeft, Trash2 } from 'lucide-react';
 import { useStore } from '../store/useStore';
@@ -30,6 +31,7 @@ export const CifraEditor = () => {
     const [isPreview, setIsPreview] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
+    useEscape(showDeleteModal, () => setShowDeleteModal(false));
     const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
     useEffect(() => {
@@ -281,7 +283,7 @@ export const CifraEditor = () => {
             {/* Delete Confirmation Modal */}
             {showDeleteModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-                    <div className="bg-white dark:bg-dark-card rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+                    <div className="bg-white dark:bg-dark-surface rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
                         <h3 className="text-xl font-bold text-gray-900 dark:text-white">Excluir Cifra?</h3>
                         <p className="text-gray-500 dark:text-gray-400">
                             Tem certeza que deseja excluir esta cifra? Esta ação não pode ser desfeita.

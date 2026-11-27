@@ -141,7 +141,7 @@ public class AuthController : ControllerBase
 
         if (name.Length is < 2 or > 80) return BadRequest("Informe um nome entre 2 e 80 caracteres.");
         if (username.Length is < 3 or > 30) return BadRequest("O nome de usuário deve ter entre 3 e 30 caracteres.");
-        if (email.Length > 254) return BadRequest("E-mail inválido.");
+        if (!ContentRules.IsValidEmail(email)) return BadRequest("E-mail inválido.");
 
         if (_moderation.IsDisposableEmail(email))
             return BadRequest("E-mails temporários ou descartáveis não são aceitos. Use um e-mail permanente.");
@@ -463,8 +463,7 @@ public class AuthController : ControllerBase
         if (user == null) return Unauthorized();
 
         var newEmail = dto.NewEmail?.Trim() ?? "";
-        if (newEmail.Length is < 5 or > 254 || !System.Net.Mail.MailAddress.TryCreate(newEmail, out var parsed) || parsed.Address != newEmail)
-            return BadRequest("E-mail inválido.");
+        if (!ContentRules.IsValidEmail(newEmail)) return BadRequest("E-mail inválido.");
         if (_moderation.IsDisposableEmail(newEmail))
             return BadRequest("E-mails temporários ou descartáveis não são aceitos. Use um e-mail permanente.");
         if (string.Equals(newEmail, user.Email, StringComparison.OrdinalIgnoreCase))

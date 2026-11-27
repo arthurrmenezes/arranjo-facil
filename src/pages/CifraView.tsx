@@ -1,5 +1,6 @@
 import { profilePath } from '../lib/media';
 import { useState, useEffect } from 'react';
+import { useEscape } from '../lib/useEscape';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Heart, Share2, Edit, Play, ListMusic, Lock } from 'lucide-react';
 import { ReportButton } from '../components/moderation/ReportButton';
@@ -24,6 +25,7 @@ export const CifraView = () => {
     const [transpose, setTranspose] = useState(0);
     const [fontSize, setFontSize] = useState(16);
     const [showKeySelector, setShowKeySelector] = useState(false);
+    useEscape(showKeySelector, () => setShowKeySelector(false));
     const [showPlaylistModal, setShowPlaylistModal] = useState(false);
 
     useEffect(() => {
@@ -196,7 +198,7 @@ export const CifraView = () => {
                                         className="fixed inset-0 z-10"
                                         onClick={() => setShowKeySelector(false)}
                                     />
-                                    <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-card rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
+                                    <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-surface rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
                                         {keysFor(cifra.originalKey).map(key => (
                                             <button
                                                 key={key}

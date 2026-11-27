@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from './Button';
+import { useEscape } from '../../lib/useEscape';
 
 interface ModalProps {
     isOpen: boolean;
@@ -14,6 +15,8 @@ interface ModalProps {
 }
 
 export const Modal = ({ isOpen, onClose, title, children, footer, size = 'md' }: ModalProps) => {
+    useEscape(isOpen, onClose); // Esc fecha só a janela de cima
+
     if (!isOpen) return null;
 
     const sizes = {
@@ -30,6 +33,9 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = 'md' }:
                 onClick={onClose}
             />
             <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
                 className={cn(
                     'relative w-full bg-white rounded-xl shadow-xl transform transition-all animate-slide-up dark:bg-dark-surface dark:border dark:border-dark-border flex flex-col max-h-[90vh]',
                     sizes[size]
@@ -41,6 +47,7 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = 'md' }:
                     </h3>
                     <button
                         onClick={onClose}
+                        aria-label="Fechar"
                         className="text-gray-400 hover:text-gray-500 dark:hover:text-gray-300 transition-colors"
                     >
                         <X className="h-5 w-5" />

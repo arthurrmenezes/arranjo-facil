@@ -102,7 +102,10 @@ public class UsersController : ControllerBase
             Email = currentUserId == user.Id ? user.Email! : string.Empty,
             Avatar = user.Avatar,
             Bio = user.Bio,
-            Favorites = user.FavoriteMusics.Select(c => c.Id.ToString()).ToList(),
+            // Só os favoritos que quem olha pode abrir: uma cifra que depois ficou privada ou oculta não aparece na lista dos outros
+            Favorites = user.FavoriteMusics
+                .Where(c => User.IsInRole(Roles.Admin) || c.AuthorId == currentUserId || (c.Visibility == "public" && !c.IsHidden))
+                .Select(c => c.Id.ToString()).ToList(),
             Followers = user.Followers.Count,
             Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
             IsFollowing = isFollowing

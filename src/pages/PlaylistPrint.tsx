@@ -64,16 +64,16 @@ export const PlaylistPrint = () => {
 
             <div className="max-w-4xl mx-auto px-4 py-6 print:p-0">
                 <header className="mb-6 pb-3 border-b-2 border-gray-900">
-                    <h1 className="text-2xl font-bold">{playlist.title}</h1>
+                    <h1 className="text-2xl font-bold break-words">{playlist.title}</h1>
                     <p className="text-sm text-gray-600">
                         {musics.length} {musics.length === 1 ? 'música' : 'músicas'}
                         {playlist.author?.name ? ` · ${playlist.author.name}` : ''}
                     </p>
-                    {playlist.description && <p className="text-sm text-gray-700 mt-1">{playlist.description}</p>}
+                    {playlist.description && <p className="text-sm text-gray-700 mt-1 break-words">{playlist.description}</p>}
                     {/* Índice do repertório */}
-                    <ol className="mt-3 text-sm text-gray-800 list-decimal list-inside columns-2 gap-6">
+                    <ol className="mt-3 text-sm text-gray-800 list-decimal list-inside columns-2 gap-6 break-words">
                         {musics.map(m => (
-                            <li key={m.id}>{m.title}{m.artist ? <span className="text-gray-500"> – {m.artist}</span> : null}</li>
+                            <li key={m.id} className="break-inside-avoid">{m.title}{m.artist ? <span className="text-gray-500"> – {m.artist}</span> : null}</li>
                         ))}
                     </ol>
                 </header>
@@ -84,8 +84,8 @@ export const PlaylistPrint = () => {
                     return (
                         <section key={m.id} className={`mb-8 ${pagePerSong && i > 0 ? 'print:break-before-page' : ''} print:break-inside-avoid-page`}>
                             <div className="flex items-baseline justify-between gap-4 border-b border-gray-300 pb-1 mb-3">
-                                <h2 className="text-lg font-bold">{i + 1}. {m.title}</h2>
-                                <span className="text-sm text-gray-600 whitespace-nowrap">{m.artist} · Tom {key}</span>
+                                <h2 className="text-lg font-bold min-w-0 break-words">{i + 1}. {m.title}</h2>
+                                <span className="text-sm text-gray-600 text-right shrink-0 max-w-[45%] break-words">{m.artist} · Tom {key}</span>
                             </div>
                             <div style={{ columnCount: columns, columnGap: '2rem' }}>
                                 <CifraRenderer content={m.content} transpose={semitones} flats={flatsFor(m.originalKey, semitones)} fontSize={fontSize} />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useEscape } from '../../lib/useEscape';
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import { LayoutDashboard, Users, FileText, ListMusic, ArrowLeft, Menu, X, Shield, Flag, History, BookOpen } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -18,6 +19,7 @@ const NAV = [
 export const AdminLayout = () => {
     const { currentUser } = useStore();
     const [open, setOpen] = useState(false);
+    useEscape(open, () => setOpen(false));
 
     const nav = (
         <nav className="space-y-1 p-3">

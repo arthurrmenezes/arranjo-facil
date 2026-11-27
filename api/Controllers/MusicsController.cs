@@ -138,6 +138,7 @@ public class MusicsController : ControllerBase
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Unauthorized();
+        if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
 
         // Um pedido por vez por usuário: sem isso, vários pedidos juntos passam todos pela conferência do limite diário
         using var creationLock = await _locks.AcquireAsync("create:" + user.Id);
@@ -166,6 +167,7 @@ public class MusicsController : ControllerBase
         var existing = await _context.Musics.FindAsync(id);
         if (existing == null) return NotFound();
         if (existing.AuthorId != _userManager.GetUserId(User)) return Forbid();
+        if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
 
         var blocked = _moderation.FindBlockedWord(dto.Title, dto.Artist, dto.Content, string.Join(' ', dto.Tags ?? new()));
         if (blocked != null) return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
@@ -183,7 +185,7 @@ public class MusicsController : ControllerBase
         m.OriginalKey = dto.OriginalKey;
         m.Tuning = dto.Tuning;
         m.Category = dto.Category;
-        m.Visibility = dto.Visibility == "private" ? "private" : "public";
+        m.Visibility = ContentRules.NormalizeVisibility(dto.Visibility) ?? "private"; // já validado; na dúvida, privado
         m.Tags = (dto.Tags ?? new()).Select(t => t.Trim()).Where(t => t.Length is > 0 and <= 40).Distinct().Take(15).ToList();
         m.UpdatedAt = DateTime.UtcNow;
     }

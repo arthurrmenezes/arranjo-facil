@@ -124,10 +124,10 @@ export const AddToPlaylistModal = ({ isOpen, onClose, cifraId }: AddToPlaylistMo
                             return (
                                 <div
                                     key={playlist.id}
-                                    className="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-white/5 rounded-lg transition-colors border border-transparent hover:border-gray-100 dark:hover:border-gray-700"
+                                    className="flex items-center justify-between gap-3 p-3 hover:bg-gray-50 dark:hover:bg-white/5 rounded-lg transition-colors border border-transparent hover:border-gray-100 dark:hover:border-gray-700"
                                 >
-                                    <div className="flex flex-col">
-                                        <span className="font-medium text-gray-900 dark:text-white">{playlist.title}</span>
+                                    <div className="flex flex-col min-w-0">
+                                        <span className="font-medium text-gray-900 dark:text-white break-words">{playlist.title}</span>
                                         <span className="text-xs text-gray-500">{playlist.musicsCount ?? playlist.musics?.length ?? 0} músicas</span>
                                     </div>
 

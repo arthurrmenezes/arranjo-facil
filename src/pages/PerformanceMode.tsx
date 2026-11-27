@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useEscape } from '../lib/useEscape';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play, Pause } from 'lucide-react';
 import { useStore } from '../store/useStore';
@@ -24,6 +25,7 @@ export const PerformanceMode = () => {
     const [scrollSpeed, setScrollSpeed] = useState(1); // 1-10
     const [showControls, setShowControls] = useState(true);
     const [showKeySelector, setShowKeySelector] = useState(false);
+    useEscape(showKeySelector, () => setShowKeySelector(false));
 
     const handleKeySelect = (targetKey: string) => {
         if (!cifra) return;
@@ -114,7 +116,7 @@ export const PerformanceMode = () => {
                                     className="fixed inset-0 z-10"
                                     onClick={() => setShowKeySelector(false)}
                                 />
-                                <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-card rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
+                                <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-surface rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
                                     {keysFor(cifra.originalKey).map(key => (
                                         <button
                                             key={key}

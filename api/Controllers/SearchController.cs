@@ -1,8 +1,10 @@
 using ArranjoFacil.API.Data;
 using ArranjoFacil.API.DTOs;
+using ArranjoFacil.API.Models;
 using ArranjoFacil.API.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace ArranjoFacil.API.Controllers;
 
@@ -44,7 +46,8 @@ public class SearchController : ControllerBase
         var playlists = await PlaylistsController.ProjectSummary(_context.Playlists
                 .Where(p => p.Visibility == "public" && !p.IsHidden && p.SearchText.Contains(term))
                 .OrderByDescending(p => p.Favorites)
-                .Take(20))
+                .Take(20),
+                User.FindFirstValue(ClaimTypes.NameIdentifier), User.IsInRole(Roles.Admin))
             .ToListAsync();
 
         // Usuários banidos não aparecem na busca; email nunca é exposto

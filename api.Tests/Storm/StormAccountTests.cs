@@ -79,7 +79,7 @@ public class StormAccountTests : StormBase
         Assert.DoesNotContain("Exception", await res.Content.ReadAsStringAsync());
     }
 
-    [Fact(Skip = "ACHADO B15: o cadastro aceita e-mail com espaço (ex.: \"a b@c.com\")")]
+    [Fact]
     public async Task Cadastro_recusa_email_com_espaco()
     {
         var body = Valid(Tag());
@@ -410,7 +410,7 @@ public class StormAccountTests : StormBase
 
     // ───────── Excluir a conta ─────────
 
-    [Fact(Skip = "ACHADO B14: POST /playlists e POST /reports dão erro 500 com token de conta excluída")]
+    [Fact]
     public async Task Token_de_conta_excluida_nao_causa_erro_500_em_nenhuma_rota()
     {
         var u = await NewUser();

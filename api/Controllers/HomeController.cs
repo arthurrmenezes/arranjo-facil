@@ -48,7 +48,8 @@ public class HomeController : ControllerBase
 
             var playlists = await PlaylistsController.ProjectSummary(_context.Playlists.AsNoTracking()
                     .Where(p => p.Visibility == "public" && !p.IsHidden)
-                    .OrderByDescending(p => p.Likes).ThenByDescending(p => p.Favorites).Take(5))
+                    .OrderByDescending(p => p.Likes).ThenByDescending(p => p.Favorites).Take(5),
+                viewerId: null, isAdmin: false) // a home é igual para todos (fica em cache): só o que é público
                 .ToListAsync();
 
             var users = await _context.Users.AsNoTracking()
