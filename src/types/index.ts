@@ -13,6 +13,8 @@ export interface User {
     favorites: string[]; // Array of Cifra IDs
     createdAt: string;
     isFollowing?: boolean;
+    /** false = entrou só com o Google e ainda não criou senha */
+    hasPassword?: boolean;
 }
 
 export type CifraVisibility = 'public' | 'private';

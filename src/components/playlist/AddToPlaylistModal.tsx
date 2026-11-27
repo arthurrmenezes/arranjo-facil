@@ -29,7 +29,7 @@ export const AddToPlaylistModal = ({ isOpen, onClose, cifraId }: AddToPlaylistMo
         try {
             await addToPlaylist(playlistId, cifraId);
             toast('Cifra adicionada à playlist!', 'success');
-        } catch (error) {
+        } catch {
             toast('Erro ao adicionar à playlist', 'error');
         }
     };
@@ -69,7 +69,7 @@ export const AddToPlaylistModal = ({ isOpen, onClose, cifraId }: AddToPlaylistMo
                 onClose();
             }
 
-        } catch (error) {
+        } catch {
             toast('Erro ao criar playlist', 'error');
         } finally {
             setIsCreating(false);

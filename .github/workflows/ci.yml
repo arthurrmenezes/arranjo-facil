@@ -42,8 +42,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      # O lint ainda tem pendências antigas (uso de "any"): roda e mostra, mas não bloqueia
       - run: npm run lint
-        continue-on-error: true
       - name: Auditoria de pacotes
         run: npm audit --omit=dev --audit-level=high

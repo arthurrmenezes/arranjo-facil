@@ -41,7 +41,7 @@ const refreshSession = (): Promise<string> => {
 };
 
 // Páginas que não exigem login: se a sessão expirar nelas, não precisa mandar para o login
-const PUBLIC_PATHS = ['/', '/login', '/signup', '/forgot-password', '/reset-password', '/confirm-email', '/registration-success', '/search'];
+const PUBLIC_PATHS = ['/', '/login', '/signup', '/forgot-password', '/reset-password', '/confirm-email', '/confirm-new-email', '/registration-success', '/search'];
 const isPublicPage = () => {
     const p = window.location.pathname;
     return PUBLIC_PATHS.includes(p) || p.startsWith('/politicas') || p.startsWith('/cifras/') || p.startsWith('/playlists/');

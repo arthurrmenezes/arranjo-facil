@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import { saveOfflinePlaylist, getOfflinePlaylist, saveOfflineCifra, getOfflineCifra, clearOffline, isNetworkError } from '../lib/offline';
 import api from '../services/api';
 import type { User, Cifra, Playlist, SearchResults } from '../types';
+import { errorStatus, errorText } from '../lib/errors';
+
+/** Filtros enviados como query string nas listas (busca, categoria, página...). */
+type QueryParams = Record<string, string | number | boolean | undefined>;
 
 interface AppState {
     // User Session
@@ -23,12 +27,12 @@ interface AppState {
     playlists: Playlist[];
 
     // Fetch Actions
-    fetchCifras: (params?: any) => Promise<void>;
+    fetchCifras: (params?: QueryParams) => Promise<void>;
     fetchCifra: (id: string) => Promise<void>;
-    fetchPlaylists: (params?: any) => Promise<void>;
+    fetchPlaylists: (params?: QueryParams) => Promise<void>;
     fetchPlaylist: (id: string) => Promise<void>;
     fetchUser: (id: string) => Promise<User | null>;
-    fetchUsers: (params?: any) => Promise<void>;
+    fetchUsers: (params?: QueryParams) => Promise<void>;
 
     // Cifra Actions
     addCifra: (cifra: Omit<Cifra, 'id' | 'createdAt' | 'updatedAt' | 'likes' | 'favorites'>) => Promise<Cifra>;
@@ -127,10 +131,10 @@ export const useStore = create<AppState>((set, get) => ({
         try {
             const response = await api.get('/auth/me');
             set({ currentUser: response.data, isAuthenticated: true });
-        } catch (error: any) {
+        } catch (error) {
             // Só sai da conta se o servidor recusou a sessão. Falha de rede (API acordando,
             // internet ruim) não pode deslogar ninguém.
-            const status = error?.response?.status;
+            const status = errorStatus(error);
             if (status === 401 || status === 403) {
                 localStorage.removeItem('token');
                 localStorage.removeItem('refreshToken');
@@ -142,7 +146,7 @@ export const useStore = create<AppState>((set, get) => ({
     },
 
     // Fetch Actions
-    fetchCifras: async (params: any) => {
+    fetchCifras: async (params?: QueryParams) => {
         set({ isLoading: true });
         try {
             const response = await api.get('/musics', { params });
@@ -165,7 +169,7 @@ export const useStore = create<AppState>((set, get) => ({
                 }
                 return { cifras: [...state.cifras, response.data] };
             });
-        } catch (error: any) {
+        } catch (error) {
             console.error('Error fetching cifra:', error);
             // Sem internet: usa a última cópia guardada neste aparelho
             const offline = isNetworkError(error) ? getOfflineCifra(id) : null;
@@ -173,7 +177,7 @@ export const useStore = create<AppState>((set, get) => ({
                 set((state) => ({ cifras: state.cifras.some(c => c.id === id) ? state.cifras.map(c => c.id === id ? offline : c) : [...state.cifras, offline] }));
                 return;
             }
-            if (error.response && error.response.status === 403) {
+            if (errorStatus(error) === 403) {
                 set({ error: 'forbidden' });
             } else {
                 set({ error: 'failed_to_fetch' });
@@ -182,7 +186,7 @@ export const useStore = create<AppState>((set, get) => ({
             set({ isLoading: false });
         }
     },
-    fetchPlaylists: async (params: any) => {
+    fetchPlaylists: async (params?: QueryParams) => {
         set({ isLoading: true });
         try {
             const response = await api.get('/playlists', { params });
@@ -232,7 +236,7 @@ export const useStore = create<AppState>((set, get) => ({
             return null;
         }
     },
-    fetchUsers: async (params: any) => {
+    fetchUsers: async (params?: QueryParams) => {
         set({ isLoading: true });
         try {
             const response = await api.get('/users', { params });
@@ -468,8 +472,8 @@ export const useStore = create<AppState>((set, get) => ({
         set({ isLoading: true, error: null });
         try {
             await api.post('/auth/forgot-password', { email });
-        } catch (error: any) {
-            set({ error: error.response?.data || 'Failed to send reset link' });
+        } catch (error) {
+            set({ error: errorText(error, 'Failed to send reset link') });
             throw error;
         } finally {
             set({ isLoading: false });
@@ -480,8 +484,8 @@ export const useStore = create<AppState>((set, get) => ({
         set({ isLoading: true, error: null });
         try {
             await api.post('/auth/reset-password', { email, token, newPassword });
-        } catch (error: any) {
-            set({ error: error.response?.data || 'Failed to reset password' });
+        } catch (error) {
+            set({ error: errorText(error, 'Failed to reset password') });
             throw error;
         } finally {
             set({ isLoading: false });
@@ -492,8 +496,8 @@ export const useStore = create<AppState>((set, get) => ({
         set({ isLoading: true, error: null });
         try {
             await api.post('/auth/confirm-email', { userId, token });
-        } catch (error: any) {
-            set({ error: error.response?.data || 'Failed to confirm email' });
+        } catch (error) {
+            set({ error: errorText(error, 'Failed to confirm email') });
             throw error;
         } finally {
             set({ isLoading: false });
@@ -504,8 +508,8 @@ export const useStore = create<AppState>((set, get) => ({
         set({ isLoading: true, error: null });
         try {
             await api.post('/auth/resend-confirmation-email', { email });
-        } catch (error: any) {
-            set({ error: error.response?.data || 'Failed to resend confirmation email' });
+        } catch (error) {
+            set({ error: errorText(error, 'Failed to resend confirmation email') });
             throw error;
         } finally {
             set({ isLoading: false });

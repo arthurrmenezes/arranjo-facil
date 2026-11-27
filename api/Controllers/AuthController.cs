@@ -85,7 +85,8 @@ public class AuthController : ControllerBase
         Favorites = await _context.Entry(user).Collection(u => u.FavoriteMusics).Query().Select(m => m.Id.ToString()).ToListAsync(),
         Followers = await _context.Entry(user).Collection(u => u.Followers).Query().CountAsync(),
         Following = await _context.Entry(user).Collection(u => u.Following).Query().CountAsync(),
-        Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user"
+        Role = await _userManager.IsInRoleAsync(user, Roles.Admin) ? "admin" : "user",
+        HasPassword = await _userManager.HasPasswordAsync(user),
     };
 
     /// <summary>Cria a sessão deste aparelho e devolve tokens + dados do usuário.</summary>
@@ -376,6 +377,127 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>Sai de todos os aparelhos.</summary>
+    /// <summary>
+    /// Troca a senha de quem está logado. Exige a senha atual (contas só com Google podem criar uma senha).
+    /// Encerra as sessões dos outros aparelhos e devolve uma sessão nova para este.
+    /// Erros usam 400, nunca 401: o site trata 401 como sessão vencida.
+    /// </summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<AuthResponseDto>> ChangePassword([FromBody] ChangePasswordDto dto)
+    {
+        var user = await _userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "");
+        if (user == null) return Unauthorized();
+
+        IdentityResult result;
+        if (await _userManager.HasPasswordAsync(user))
+        {
+            if (string.IsNullOrEmpty(dto.CurrentPassword)) return BadRequest("Informe a senha atual.");
+            // Conta nas tentativas erradas: sem isso, quem roubasse uma sessão poderia adivinhar a senha à vontade
+            var check = await _signInManager.CheckPasswordSignInAsync(user, dto.CurrentPassword, lockoutOnFailure: true);
+            if (check.IsLockedOut) return BadRequest("Muitas tentativas. Aguarde alguns minutos e tente novamente.");
+            if (!check.Succeeded) return BadRequest("Senha atual incorreta.");
+            if (dto.CurrentPassword == dto.NewPassword) return BadRequest("A nova senha deve ser diferente da atual.");
+            result = await _userManager.ChangePasswordAsync(user, dto.CurrentPassword, dto.NewPassword);
+        }
+        else
+        {
+            result = await _userManager.AddPasswordAsync(user, dto.NewPassword);
+        }
+
+        if (!result.Succeeded) return BadRequest(string.Join(" ", result.Errors.Select(e => e.Description)));
+
+        await _userManager.ResetAccessFailedCountAsync(user);
+        await _sessions.RevokeAllAsync(user.Id, "password-change");
+
+        try
+        {
+            await _emailService.SendEmailAsync(user.Name, user.Email!, "Sua senha foi alterada - Arranjo Fácil",
+                "<p>A senha da sua conta foi alterada e os outros aparelhos foram desconectados.</p>" +
+                $"<p>Se não foi você, <a href='{FrontendUrl}/forgot-password'>redefina a senha agora</a>.</p>");
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Falha ao avisar troca de senha"); }
+
+        return await IssueAsync(user);
+    }
+
+    /// <summary>
+    /// Pede a troca de e-mail: manda um link para o NOVO endereço. O e-mail só muda quando o link é aberto.
+    /// A resposta é a mesma se o e-mail já estiver em uso, para não revelar quem tem conta.
+    /// </summary>
+    [HttpPost("change-email")]
+    [Authorize]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ChangeEmail([FromBody] ChangeEmailDto dto)
+    {
+        const string msg = "Enviamos um link de confirmação para o novo e-mail. A troca só vale depois que você abrir o link.";
+        var user = await _userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "");
+        if (user == null) return Unauthorized();
+
+        var newEmail = dto.NewEmail?.Trim() ?? "";
+        if (newEmail.Length is < 5 or > 254 || !System.Net.Mail.MailAddress.TryCreate(newEmail, out var parsed) || parsed.Address != newEmail)
+            return BadRequest("E-mail inválido.");
+        if (_moderation.IsDisposableEmail(newEmail))
+            return BadRequest("E-mails temporários ou descartáveis não são aceitos. Use um e-mail permanente.");
+        if (string.Equals(newEmail, user.Email, StringComparison.OrdinalIgnoreCase))
+            return BadRequest("Este já é o e-mail da sua conta.");
+
+        if (await _userManager.HasPasswordAsync(user))
+        {
+            if (string.IsNullOrEmpty(dto.Password)) return BadRequest("Informe sua senha para trocar o e-mail.");
+            var check = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
+            if (check.IsLockedOut) return BadRequest("Muitas tentativas. Aguarde alguns minutos e tente novamente.");
+            if (!check.Succeeded) return BadRequest("Senha incorreta.");
+        }
+
+        if (await FindByEmailAsync(newEmail) != null) return Ok(new { message = msg });
+
+        try
+        {
+            var token = await _userManager.GenerateChangeEmailTokenAsync(user, newEmail);
+            var link = $"{FrontendUrl}/confirm-new-email?userId={Uri.EscapeDataString(user.Id)}&email={Uri.EscapeDataString(newEmail)}&token={Uri.EscapeDataString(token)}";
+            await _emailService.SendEmailAsync(user.Name, newEmail, "Confirme seu novo e-mail - Arranjo Fácil",
+                $"<p>Olá, {WebUtility.HtmlEncode(user.Name)}. Você pediu para usar este endereço na sua conta do Arranjo Fácil.</p>" +
+                $"<p><a href='{link}' style='display:inline-block;background:#0f1412;color:#ffffff;padding:12px 18px;border-radius:999px;text-decoration:none'>Confirmar novo e-mail</a></p>" +
+                "<p style='color:#6b7280;font-size:13px'>Se não foi você, ignore este e-mail: nada será alterado.</p>");
+            // Avisa o e-mail atual, para o dono perceber se alguém mexeu na conta
+            await _emailService.SendEmailAsync(user.Name, user.Email!, "Pedido de troca de e-mail - Arranjo Fácil",
+                "<p>Foi pedida a troca do e-mail da sua conta. Ela só vale quando o link enviado ao novo endereço for aberto.</p>" +
+                $"<p>Se não foi você, <a href='{FrontendUrl}/forgot-password'>redefina a senha agora</a>.</p>");
+        }
+        catch (Exception ex) { _logger.LogError(ex, "Falha ao enviar troca de e-mail"); }
+
+        return Ok(new { message = msg });
+    }
+
+    /// <summary>Conclui a troca de e-mail com o link recebido no novo endereço.</summary>
+    [HttpPost("confirm-email-change")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ConfirmEmailChange([FromBody] ConfirmEmailChangeDto dto)
+    {
+        const string invalid = "Link inválido ou expirado.";
+        var user = string.IsNullOrWhiteSpace(dto.UserId) ? null : await _userManager.FindByIdAsync(dto.UserId);
+        if (user == null || string.IsNullOrWhiteSpace(dto.NewEmail)) return BadRequest(invalid);
+
+        var oldEmail = user.Email!;
+        var result = await _userManager.ChangeEmailAsync(user, dto.NewEmail.Trim(), dto.Token ?? "");
+        if (!result.Succeeded) return BadRequest(invalid);
+
+        // Quem tinha o e-mail antigo perde o acesso: encerra todas as sessões
+        await _sessions.RevokeAllAsync(user.Id, "email-change");
+
+        try
+        {
+            await _emailService.SendEmailAsync(user.Name, oldEmail, "Seu e-mail foi alterado - Arranjo Fácil",
+                $"<p>O e-mail da sua conta foi trocado para {WebUtility.HtmlEncode(user.Email!)}.</p>" +
+                "<p>Se não foi você, entre em contato com o suporte.</p>");
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Falha ao avisar troca de e-mail"); }
+
+        return Ok(new { message = "E-mail alterado com sucesso. Entre novamente com o novo e-mail." });
+    }
+
     [HttpPost("logout-all")]
     [Authorize]
     public async Task<IActionResult> LogoutAll()

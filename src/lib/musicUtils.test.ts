@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-    getSemitoneDifference, isChord, isChordLine, isSectionLine,
-    transposeChord, transposeChordLine, transposeContent,
+    flatsFor, getSemitoneDifference, isChord, isChordLine, isMinorKey, isSectionLine,
+    transposeChord, transposeChordLine, transposeContent, transposeKey,
 } from './musicUtils';
+import { keysFor } from './constants';
 
 describe('isChord', () => {
     it.each(['C', 'Am', 'F#m7', 'D7M(9)', 'Bm7/A', 'Gsus4', 'C/E', 'A#º', 'Bb', 'E7(#9)'])('reconhece %s', c => {
@@ -77,5 +78,40 @@ describe('transposeContent', () => {
         const t = ['[Refrão]', 'C       G', 'Letra [Am]aqui', 'F     C/E     Dm7'].join('\n');
         const norm = (x: string) => x.replace(/ +/g, ' ');
         expect(norm(transposeContent(transposeContent(t, 5), -5))).toBe(norm(t));
+    });
+});
+
+describe('bemol ou sustenido conforme o tom de destino', () => {
+    it('tons com bemol escrevem bemol (C → F: Bb, não A#)', () => {
+        expect(flatsFor('C', 5)).toBe(true);
+        expect(transposeContent('C   Bb\nletra', 5, flatsFor('C', 5))).toBe('F   Eb\nletra');
+        expect(transposeContent('G   D', 3, flatsFor('G', 3))).toBe('Bb  F');
+    });
+    it('tons com sustenido continuam em sustenido (C → D: F#)', () => {
+        expect(flatsFor('C', 2)).toBe(false);
+        expect(transposeChord('E', 2, flatsFor('C', 2))).toBe('F#');
+    });
+    it('tons menores seguem a própria regra (Am +3 → Cm; Am +5 → Dm; Am +1 → Bbm)', () => {
+        expect(transposeKey('Am', 3)).toBe('Cm');
+        expect(transposeKey('Am', 5)).toBe('Dm');
+        expect(transposeKey('Am', 1)).toBe('Bbm');
+        expect(transposeKey('Em', 2)).toBe('F#m');
+    });
+    it('nome do tom maior acompanha o destino', () => {
+        expect(transposeKey('C', 1)).toBe('Db');
+        expect(transposeKey('C', 6)).toBe('F#');
+        expect(transposeKey('G', 3)).toBe('Bb');
+        expect(transposeKey('C', 0)).toBe('C');
+    });
+    it('reconhece tom menor', () => {
+        expect(isMinorKey('Am')).toBe(true);
+        expect(isMinorKey('F#m')).toBe(true);
+        expect(isMinorKey('C')).toBe(false);
+        expect(isMinorKey('Cmaj')).toBe(false);
+    });
+    it('keysFor devolve os tons do mesmo modo da música', () => {
+        expect(keysFor('Am')).toContain('Gm');
+        expect(keysFor('Am')).not.toContain('G');
+        expect(keysFor('C')).toContain('Bb');
     });
 });

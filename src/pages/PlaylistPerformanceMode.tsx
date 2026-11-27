@@ -4,9 +4,9 @@ import { ArrowLeft, Play, Pause, SkipBack, SkipForward } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Button } from '../components/ui/Button';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
-import { transposeChord, getSemitoneDifference } from '../lib/musicUtils';
+import { transposeKey, flatsFor, getSemitoneDifference } from '../lib/musicUtils';
+import { keysFor } from '../lib/constants';
 
-const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export const PlaylistPerformanceMode = () => {
     const { id } = useParams<{ id: string }>();
@@ -48,7 +48,7 @@ export const PlaylistPerformanceMode = () => {
         setShowKeySelector(false);
     };
 
-    const currentKey = cifra ? transposeChord(cifra.originalKey, transpose) : '';
+    const currentKey = cifra ? transposeKey(cifra.originalKey, transpose) : '';
 
     useEffect(() => {
         if (isPlaying) {
@@ -162,7 +162,7 @@ export const PlaylistPerformanceMode = () => {
                                     onClick={() => setShowKeySelector(false)}
                                 />
                                 <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-card rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
-                                    {KEYS.map(key => (
+                                    {keysFor(cifra.originalKey).map(key => (
                                         <button
                                             key={key}
                                             onClick={() => handleKeySelect(key)}
@@ -220,6 +220,7 @@ export const PlaylistPerformanceMode = () => {
                     <CifraRenderer
                         content={cifra.content}
                         transpose={transpose}
+                        flats={flatsFor(cifra.originalKey, transpose)}
                         fontSize={fontSize}
                         showChords={true}
                     />

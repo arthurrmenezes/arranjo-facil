@@ -4,7 +4,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Button } from '../components/ui/Button';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
-import { getSemitoneDifference, transposeChord } from '../lib/musicUtils';
+import { flatsFor, getSemitoneDifference, transposeKey } from '../lib/musicUtils';
 
 /**
  * Repertório pronto para imprimir ou salvar em PDF (no diálogo de impressão, escolha "Salvar como PDF").
@@ -80,7 +80,7 @@ export const PlaylistPrint = () => {
 
                 {musics.map((m, i) => {
                     const semitones = m.playlistKey ? getSemitoneDifference(m.originalKey, m.playlistKey) : 0;
-                    const key = transposeChord(m.originalKey, semitones);
+                    const key = transposeKey(m.originalKey, semitones);
                     return (
                         <section key={m.id} className={`mb-8 ${pagePerSong && i > 0 ? 'print:break-before-page' : ''} print:break-inside-avoid-page`}>
                             <div className="flex items-baseline justify-between gap-4 border-b border-gray-300 pb-1 mb-3">
@@ -88,7 +88,7 @@ export const PlaylistPrint = () => {
                                 <span className="text-sm text-gray-600 whitespace-nowrap">{m.artist} · Tom {key}</span>
                             </div>
                             <div style={{ columnCount: columns, columnGap: '2rem' }}>
-                                <CifraRenderer content={m.content} transpose={semitones} fontSize={fontSize} />
+                                <CifraRenderer content={m.content} transpose={semitones} flats={flatsFor(m.originalKey, semitones)} fontSize={fontSize} />
                             </div>
                         </section>
                     );

@@ -12,7 +12,7 @@ import { ScrollRow } from '../components/ui/ScrollRow';
 import { Reveal } from '../components/ui/Reveal';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
 import { profilePath } from '../lib/media';
-import { transposeChord } from '../lib/musicUtils';
+import { transposeChord, transposeKey, flatsFor } from '../lib/musicUtils';
 import { cn } from '../lib/utils';
 
 interface HomeData {
@@ -235,7 +235,7 @@ const SAMPLE = {
 const PhoneMock = () => {
     const [shift, setShift] = useState(0);
     const s = SAMPLE;
-    const key = transposeChord(s.originalKey, shift);
+    const key = transposeKey(s.originalKey, shift);
 
     return (
         <div className="relative float-soft">
@@ -263,7 +263,7 @@ const PhoneMock = () => {
                         </div>
                     </div>
                     <div className="px-5 py-4 h-[300px] overflow-hidden [mask-image:linear-gradient(180deg,#000_80%,transparent)]">
-                        <CifraRenderer content={s.excerpt} transpose={shift} fontSize={12} />
+                        <CifraRenderer content={s.excerpt} transpose={shift} flats={flatsFor(s.originalKey, shift)} fontSize={12} />
                     </div>
                 </div>
             </div>
@@ -327,12 +327,12 @@ const Bento = () => {
                     <div className="relative mt-8 flex flex-wrap items-center gap-3">
                         <div className="flex items-center gap-1 rounded-full bg-white/10 p-1">
                             <button type="button" onClick={() => setShift(s => s - 1)} className="h-9 w-9 rounded-full hover:bg-white/15 flex items-center justify-center" aria-label="Baixar meio tom"><Minus className="h-4 w-4" /></button>
-                            <span className="px-3 font-mono font-bold">Tom: {transposeChord('C', shift)}</span>
+                            <span className="px-3 font-mono font-bold">Tom: {transposeKey('C', shift)}</span>
                             <button type="button" onClick={() => setShift(s => s + 1)} className="h-9 w-9 rounded-full hover:bg-white/15 flex items-center justify-center" aria-label="Subir meio tom"><Plus className="h-4 w-4" /></button>
                         </div>
                         <div className="flex gap-2">
                             {chords.map(c => (
-                                <span key={c} className="font-mono font-bold text-lg rounded-xl bg-white/10 px-3 py-1.5 text-primary-300">{transposeChord(c, shift)}</span>
+                                <span key={c} className="font-mono font-bold text-lg rounded-xl bg-white/10 px-3 py-1.5 text-primary-300">{transposeChord(c, shift, flatsFor('C', shift))}</span>
                             ))}
                         </div>
                     </div>

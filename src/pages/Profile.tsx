@@ -84,7 +84,7 @@ export const Profile = () => {
             setNewPlaylistVisibility('public');
             // Refresh playlists
             fetchPlaylists();
-        } catch (error) {
+        } catch {
             toast('Erro ao criar playlist', 'error');
         }
     };

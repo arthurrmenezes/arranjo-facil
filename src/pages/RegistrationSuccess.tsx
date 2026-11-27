@@ -31,7 +31,7 @@ export const RegistrationSuccess = () => {
             await resendConfirmationEmail(email);
             toast('Email de confirmação reenviado!', 'success');
             setCooldown(60); // 60 seconds cooldown
-        } catch (error) {
+        } catch {
             toast('Erro ao reenviar email.', 'error');
         } finally {
             setIsResending(false);

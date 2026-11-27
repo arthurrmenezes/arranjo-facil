@@ -19,5 +19,12 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // Regras novas e muito rígidas do plugin de hooks / fast refresh. Não apontam bugs aqui:
+      // carregar dados e atualizar o estado dentro do useEffect é o padrão deste projeto, e
+      // exportar um hook ou constante junto de um componente só afeta o recarregamento em desenvolvimento.
+      'react-hooks/set-state-in-effect': 'off',
+      'react-refresh/only-export-components': 'off',
+    },
   },
 ])

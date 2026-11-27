@@ -14,13 +14,39 @@ const CHORD_RE = /^[A-G][#b]?(?:m(?!aj)|maj|M|dim|aug|sus|add|º|°|ø|\+|-|[0-9
 
 export const isChord = (token: string) => CHORD_RE.test(token);
 
-/** Transpõe a nota do acorde (raiz e baixo, ex.: Bm7/A → Cm7/A#). */
-export function transposeChord(chord: string, semitones: number): string {
+const rootOf = (k: string) => k.match(/^[A-G][#b]?/)?.[0] ?? '';
+
+/** Tom menor: Am, F#m, Bbm... */
+export const isMinorKey = (key: string) => /^[A-G][#b]?m(?!aj)/.test(key);
+
+/**
+ * Tons que se escrevem com bemol (F, Bb, Eb, Ab, Db e os menores Dm, Gm, Cm, Fm, Bbm, Ebm).
+ * Os demais usam sustenido. Índices: 0=C, 1=C#/Db, 2=D ... 11=B.
+ */
+const FLAT_MAJOR = new Set([1, 3, 5, 8, 10]);
+const FLAT_MINOR = new Set([0, 2, 3, 5, 7, 10]);
+
+/** O tom de destino pede bemol? (ex.: transpor de C para F pede Bb, não A#) */
+export function flatsFor(originalKey: string, semitones: number): boolean {
+    const i = noteIndex(rootOf(originalKey));
+    if (i === -1) return false;
+    const target = (((i + semitones) % 12) + 12) % 12;
+    return (isMinorKey(originalKey) ? FLAT_MINOR : FLAT_MAJOR).has(target);
+}
+
+/** Nome do tom depois de transpor, com bemol ou sustenido conforme o tom de destino (Am +3 → Cm). */
+export function transposeKey(key: string, semitones: number): string {
+    return transposeChord(key, semitones, flatsFor(key, semitones));
+}
+
+/** Transpõe a nota do acorde (raiz e baixo, ex.: Bm7/A → Cm7/A#). Com flats, escreve bemol em vez de sustenido. */
+export function transposeChord(chord: string, semitones: number, flats = false): string {
     if (!semitones) return chord;
+    const scale = flats ? NOTES_FLAT : NOTES;
     const shift = (note: string) => {
         const i = noteIndex(note);
         if (i === -1) return note;
-        return NOTES[(((i + semitones) % 12) + 12) % 12];
+        return scale[(((i + semitones) % 12) + 12) % 12];
     };
     const [main, bass] = chord.split('/');
     const m = main.match(/^([A-G][#b]?)(.*)$/);
@@ -53,7 +79,7 @@ export const isSectionLine = (line: string) => /^\s*\[[^\]]+\]\s*$/.test(line) &
  * Transpõe uma linha de acordes mantendo o alinhamento com a letra de baixo:
  * cada acorde continua começando na mesma coluna sempre que houver espaço.
  */
-export function transposeChordLine(line: string, semitones: number): string {
+export function transposeChordLine(line: string, semitones: number, flats = false): string {
     if (!semitones) return line;
     let out = '';
     let last = 0;
@@ -63,7 +89,7 @@ export function transposeChordLine(line: string, semitones: number): string {
         // Se o acorde anterior cresceu, come espaço para manter a coluna (deixa ao menos 1)
         const overflow = out.length - last;
         out += overflow > 0 ? ' '.repeat(Math.max(1, gap.length - overflow)) : gap;
-        out += isChord(m[0]) ? transposeChord(m[0], semitones) : m[0];
+        out += isChord(m[0]) ? transposeChord(m[0], semitones, flats) : m[0];
         last = start + m[0].length;
     }
     return out + line.slice(last);
@@ -75,17 +101,17 @@ export function transposeChordLine(line: string, semitones: number): string {
  * - acordes entre colchetes no meio da letra: "Noite [G]feliz"
  * Rótulos como [Intro] ou [Final] não são tocados.
  */
-export function transposeContent(content: string, semitones: number): string {
+export function transposeContent(content: string, semitones: number, flats = false): string {
     if (!semitones) return content;
     return content.split('\n').map(line => {
         // Linha "Tom: D" no topo da cifra acompanha a mudança de tom
         const tom = line.match(/^(\s*tom\s*:\s*)([A-G][#b]?m?)(\s*)$/i);
-        if (tom) return tom[1] + transposeChord(tom[2], semitones) + tom[3];
+        if (tom) return tom[1] + transposeChord(tom[2], semitones, flats) + tom[3];
         if (isChordLine(line)) {
             // Acordes soltos e também os entre colchetes na mesma linha
-            return transposeChordLine(line, semitones).replace(/\[([^\]\s]+)\]/g, (all, c) => isChord(c) ? `[${transposeChord(c, semitones)}]` : all);
+            return transposeChordLine(line, semitones, flats).replace(/\[([^\]\s]+)\]/g, (all, c) => isChord(c) ? `[${transposeChord(c, semitones, flats)}]` : all);
         }
-        return line.replace(/\[([^\]\s]+)\]/g, (all, c) => isChord(c) ? `[${transposeChord(c, semitones)}]` : all);
+        return line.replace(/\[([^\]\s]+)\]/g, (all, c) => isChord(c) ? `[${transposeChord(c, semitones, flats)}]` : all);
     }).join('\n');
 }
 

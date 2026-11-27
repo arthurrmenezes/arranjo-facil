@@ -1,7 +1,7 @@
 import { profilePath } from '../lib/media';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Heart, Share2, Edit, Play, Minus, Plus, ListMusic, Lock } from 'lucide-react';
+import { Heart, Share2, Edit, Play, ListMusic, Lock } from 'lucide-react';
 import { ReportButton } from '../components/moderation/ReportButton';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
@@ -10,10 +10,10 @@ import { Badge } from '../components/ui/Badge';
 import { Avatar } from '../components/ui/Avatar';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
 import { useToast } from '../components/ui/Toast';
-import { NOTES, transposeChord, getSemitoneDifference } from '../lib/musicUtils';
+import { transposeKey, flatsFor, getSemitoneDifference } from '../lib/musicUtils';
+import { keysFor } from '../lib/constants';
 import { AddToPlaylistModal } from '../components/playlist/AddToPlaylistModal';
 
-const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export const CifraView = () => {
     const { id } = useParams<{ id: string }>();
@@ -87,17 +87,13 @@ export const CifraView = () => {
 
     const isOwner = currentUser?.id === cifra.authorId;
 
-    const handleTranspose = (amount: number) => {
-        setTranspose(prev => prev + amount);
-    };
-
     const handleKeySelect = (targetKey: string) => {
         const diff = getSemitoneDifference(cifra.originalKey, targetKey);
         setTranspose(diff);
         setShowKeySelector(false);
     };
 
-    const currentKey = transposeChord(cifra.originalKey, transpose);
+    const currentKey = transposeKey(cifra.originalKey, transpose);
 
     const handleShare = () => {
         navigator.clipboard.writeText(window.location.href);
@@ -201,7 +197,7 @@ export const CifraView = () => {
                                         onClick={() => setShowKeySelector(false)}
                                     />
                                     <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-card rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
-                                        {KEYS.map(key => (
+                                        {keysFor(cifra.originalKey).map(key => (
                                             <button
                                                 key={key}
                                                 onClick={() => handleKeySelect(key)}
@@ -246,6 +242,7 @@ export const CifraView = () => {
                     <CifraRenderer
                         content={cifra.content}
                         transpose={transpose}
+                        flats={flatsFor(cifra.originalKey, transpose)}
                         fontSize={fontSize}
                     />
                 </div>

@@ -4,12 +4,11 @@ import { ListMusic, ArrowLeft } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import type { User } from '../types';
 import { Layout } from '../components/layout/Layout';
-import { Badge } from '../components/ui/Badge';
 
 export const UserPlaylists = () => {
     const { id } = useParams<{ id: string }>();
     const { fetchPlaylists, fetchUser, playlists, users, isLoading } = useStore();
-    const [user, setUser] = useState<any>(null);
+    const [user, setUser] = useState<User | null>(null);
 
     useEffect(() => {
         const loadData = async () => {

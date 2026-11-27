@@ -19,6 +19,7 @@ function page<T extends Record<string, unknown>>(loader: () => Promise<T>, name:
 const ForgotPassword = page(() => import('./pages/ForgotPassword'), 'ForgotPassword');
 const ResetPassword = page(() => import('./pages/ResetPassword'), 'ResetPassword');
 const EmailConfirmation = page(() => import('./pages/EmailConfirmation'), 'EmailConfirmation');
+const ConfirmNewEmail = page(() => import('./pages/ConfirmNewEmail'), 'ConfirmNewEmail');
 const RegistrationSuccess = page(() => import('./pages/RegistrationSuccess'), 'RegistrationSuccess');
 const Profile = page(() => import('./pages/Profile'), 'Profile');
 const Settings = page(() => import('./pages/Settings'), 'Settings');
@@ -84,6 +85,7 @@ function App() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/confirm-email" element={<EmailConfirmation />} />
+            <Route path="/confirm-new-email" element={<ConfirmNewEmail />} />
             <Route path="/registration-success" element={<RegistrationSuccess />} />
 
             {/* Protected Routes */}

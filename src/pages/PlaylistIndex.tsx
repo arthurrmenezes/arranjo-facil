@@ -57,7 +57,7 @@ export const PlaylistIndex = () => {
             setNewPlaylistTitle('');
             setNewPlaylistDesc('');
             setNewPlaylistVisibility('public');
-        } catch (error) {
+        } catch {
             toast('Erro ao criar playlist', 'error');
         }
     };

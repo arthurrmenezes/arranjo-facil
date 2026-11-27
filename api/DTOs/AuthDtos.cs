@@ -37,6 +37,8 @@ public class UserDto
     public int Following { get; set; }
     public bool IsFollowing { get; set; }
     public string Role { get; set; } = "user";
+    /// <summary>False para quem entrou só com o Google (ainda não criou senha).</summary>
+    public bool HasPassword { get; set; }
 }
 
 public class RefreshTokenDto
@@ -79,4 +81,25 @@ public class ResetPasswordDto
 public class LogoutDto
 {
     public string? RefreshToken { get; set; }
+}
+
+public class ChangePasswordDto
+{
+    /// <summary>Senha atual. Contas criadas só com o Google (sem senha) deixam vazio.</summary>
+    public string? CurrentPassword { get; set; }
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public class ChangeEmailDto
+{
+    public string NewEmail { get; set; } = string.Empty;
+    /// <summary>Senha atual, para confirmar que é o dono (contas só com Google deixam vazio).</summary>
+    public string? Password { get; set; }
+}
+
+public class ConfirmEmailChangeDto
+{
+    public string UserId { get; set; } = string.Empty;
+    public string NewEmail { get; set; } = string.Empty;
+    public string Token { get; set; } = string.Empty;
 }

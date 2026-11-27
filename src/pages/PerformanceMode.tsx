@@ -4,14 +4,17 @@ import { ArrowLeft, Play, Pause } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Button } from '../components/ui/Button';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
-import { transposeChord, getSemitoneDifference } from '../lib/musicUtils';
+import { transposeKey, flatsFor, getSemitoneDifference } from '../lib/musicUtils';
+import { keysFor } from '../lib/constants';
 
-const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export const PerformanceMode = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { cifras } = useStore();
+    const { cifras, fetchCifra } = useStore();
+
+    // A cifra completa vem da API (ou da cópia offline). Sem isto, abrir o link direto ou recarregar deixava a tela em branco.
+    useEffect(() => { if (id) fetchCifra(id); }, [id, fetchCifra]);
 
     const cifra = cifras.find(c => c.id === id);
 
@@ -29,7 +32,7 @@ export const PerformanceMode = () => {
         setShowKeySelector(false);
     };
 
-    const currentKey = cifra ? transposeChord(cifra.originalKey, transpose) : '';
+    const currentKey = cifra ? transposeKey(cifra.originalKey, transpose) : '';
 
     const scrollInterval = useRef<number | null>(null);
     const scrollAccumulator = useRef(0);
@@ -72,7 +75,7 @@ export const PerformanceMode = () => {
         };
     }, [isPlaying]);
 
-    if (!cifra || cifra.content == null) return null;
+    if (!cifra || cifra.content == null) return <div className="min-h-screen flex items-center justify-center bg-dark-bg text-gray-300">Carregando cifra...</div>;
 
     return (
         <div className="min-h-screen bg-white dark:bg-black text-gray-900 dark:text-gray-100">
@@ -112,7 +115,7 @@ export const PerformanceMode = () => {
                                     onClick={() => setShowKeySelector(false)}
                                 />
                                 <div className="absolute top-full left-0 mt-2 p-2 bg-white dark:bg-dark-card rounded-xl shadow-xl border border-gray-100 dark:border-dark-border z-20 w-64 grid grid-cols-4 gap-1">
-                                    {KEYS.map(key => (
+                                    {keysFor(cifra.originalKey).map(key => (
                                         <button
                                             key={key}
                                             onClick={() => handleKeySelect(key)}
@@ -170,6 +173,7 @@ export const PerformanceMode = () => {
                     <CifraRenderer
                         content={cifra.content}
                         transpose={transpose}
+                        flats={flatsFor(cifra.originalKey, transpose)}
                         fontSize={fontSize}
                         showChords={true}
                     />

@@ -5,6 +5,8 @@ import { isChord, isChordLine, isSectionLine, transposeContent } from '../../lib
 interface CifraRendererProps {
     content?: string | null;
     transpose?: number;
+    /** Escrever os acordes transpostos com bemol (F, Bb...) em vez de sustenido. */
+    flats?: boolean;
     fontSize?: number;
     showChords?: boolean;
     className?: string;
@@ -19,12 +21,13 @@ interface CifraRendererProps {
 export const CifraRenderer = ({
     content,
     transpose = 0,
+    flats = false,
     fontSize = 16,
     showChords = true,
     className,
 }: CifraRendererProps) => {
     // Texto pode vir vazio enquanto a cifra completa ainda carrega
-    const lines = useMemo(() => transposeContent(content ?? '', transpose).split('\n'), [content, transpose]);
+    const lines = useMemo(() => transposeContent(content ?? '', transpose, flats).split('\n'), [content, transpose, flats]);
 
     const chordClass = 'text-primary-600 dark:text-primary-300 font-bold';
 

@@ -18,7 +18,7 @@ export const ForgotPassword = () => {
             await forgotPassword(email);
             setIsSubmitted(true);
             toast('Se o email estiver cadastrado, você receberá um link de redefinição.', 'success');
-        } catch (error) {
+        } catch {
             toast('Erro ao solicitar redefinição de senha.', 'error');
         }
     };

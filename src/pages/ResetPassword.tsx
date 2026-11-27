@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useToast } from '../components/ui/Toast';
 import { Lock } from 'lucide-react';
+import { errorText } from '../lib/errors';
 
 export const ResetPassword = () => {
     const [searchParams] = useSearchParams();
@@ -35,9 +36,9 @@ export const ResetPassword = () => {
             await resetPassword(email, token, newPassword);
             toast('Senha alterada com sucesso!', 'success');
             navigate('/login');
-        } catch (error: any) {
+        } catch (error) {
             // Mostra o motivo real (ex.: senha muito comum, link expirado)
-            toast(typeof error?.response?.data === 'string' ? error.response.data : 'Erro ao redefinir senha. O link pode ter expirado.', 'error');
+            toast(errorText(error, 'Erro ao redefinir senha. O link pode ter expirado.'), 'error');
         }
     };
 

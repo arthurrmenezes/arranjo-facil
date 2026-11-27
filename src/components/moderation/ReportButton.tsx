@@ -6,6 +6,7 @@ import { useStore } from '../../store/useStore';
 import { useToast } from '../ui/Toast';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { errorText } from '../../lib/errors';
 
 export const REPORT_REASONS: { value: string; label: string; hint: string }[] = [
     { value: 'spam', label: 'Spam ou propaganda', hint: 'Conteúdo repetido, links suspeitos, divulgação' },
@@ -51,8 +52,8 @@ export const ReportButton = ({ targetType, targetId, variant = 'button' }: Props
             setOpen(false);
             setReason('');
             setDetails('');
-        } catch (e: any) {
-            toast(typeof e?.response?.data === 'string' ? e.response.data : 'Não foi possível enviar a denúncia', 'error');
+        } catch (e) {
+            toast(errorText(e, 'Não foi possível enviar a denúncia'), 'error');
         } finally {
             setSending(false);
         }

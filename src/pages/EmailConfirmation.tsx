@@ -24,7 +24,7 @@ export const EmailConfirmation = () => {
             try {
                 await confirmEmail(userId, token);
                 setStatus('success');
-            } catch (error) {
+            } catch {
                 setStatus('error');
             }
         };

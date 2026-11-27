@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Play, Trash2, Plus, Edit2, Heart, Search, Share2, ChevronUp, ChevronDown, Printer, MessageCircle, WifiOff } from 'lucide-react';
 import { hasOfflinePlaylist } from '../lib/offline';
-import { KEYS } from '../lib/constants';
+import { keysFor } from '../lib/constants';
 import { ImageUpload } from '../components/ui/ImageUpload';
 import { ReportButton } from '../components/moderation/ReportButton';
 import { useStore } from '../store/useStore';
@@ -144,7 +144,7 @@ export const PlaylistDetail = () => {
             });
             toast('Playlist atualizada com sucesso!', 'success');
             setIsEditModalOpen(false);
-        } catch (error) {
+        } catch {
             toast('Erro ao atualizar playlist', 'error');
         }
     };
@@ -155,7 +155,7 @@ export const PlaylistDetail = () => {
             await useStore.getState().deletePlaylist(id);
             toast('Playlist excluída com sucesso', 'success');
             navigate('/playlists');
-        } catch (error) {
+        } catch {
             toast('Erro ao excluir playlist', 'error');
         }
     };
@@ -175,7 +175,7 @@ export const PlaylistDetail = () => {
         try {
             await addToPlaylist(id, cifraId);
             toast('Música adicionada!', 'success');
-        } catch (error) {
+        } catch {
             toast('Erro ao adicionar música', 'error');
         }
     };
@@ -388,7 +388,7 @@ ${window.location.href}`;
                                                 onChange={(e) => handleSetKey(cifra.id, e.target.value || null)}
                                             >
                                                 <option value="">{cifra.originalKey} (original)</option>
-                                                {KEYS.filter(k => k !== cifra.originalKey).map(k => <option key={k} value={k}>{k}</option>)}
+                                                {[...new Set([...(cifra.playlistKey ? [cifra.playlistKey] : []), ...keysFor(cifra.originalKey)])].filter(k => k !== cifra.originalKey).map(k => <option key={k} value={k}>{k}</option>)}
                                             </select>
                                         </label>
                                     ) : (

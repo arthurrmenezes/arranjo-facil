@@ -9,6 +9,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useToast } from '../components/ui/Toast';
 import api from '../services/api';
+import { errorText } from '../lib/errors';
 
 export const Login = () => {
     const navigate = useNavigate();
@@ -28,9 +29,9 @@ export const Login = () => {
             login(token, refreshToken, user);
             toast('Login realizado com sucesso!', 'success');
             navigate('/');
-        } catch (error: any) {
+        } catch (error) {
             console.error(error);
-            toast(error.response?.data || 'Erro ao fazer login', 'error');
+            toast(errorText(error, 'Erro ao fazer login'), 'error');
         } finally {
             setIsLoading(false);
         }
@@ -43,8 +44,8 @@ export const Login = () => {
                 await loginWithGoogle(credentialResponse.credential);
                 toast('Login com Google realizado com sucesso!', 'success');
                 navigate('/');
-            } catch (error: any) {
-                toast(typeof error?.response?.data === 'string' ? error.response.data : 'Erro ao fazer login com Google', 'error');
+            } catch (error) {
+                toast(errorText(error, 'Erro ao fazer login com Google'), 'error');
             } finally {
                 setIsLoading(false);
             }
@@ -132,7 +133,7 @@ export const Login = () => {
 
 export const Signup = () => {
     const navigate = useNavigate();
-    const { login, loginWithGoogle } = useStore();
+    const { loginWithGoogle } = useStore();
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [name, setName] = useState('');
@@ -162,12 +163,9 @@ export const Signup = () => {
             await api.post('/auth/register', { name, username, email, password, acceptTerms, website });
             // Don't login automatically, redirect to success page
             navigate('/registration-success', { state: { email } });
-        } catch (error: any) {
+        } catch (error) {
             console.error(error);
-            const errorMessage = typeof error.response?.data === 'string'
-                ? error.response.data
-                : error.response?.data?.[0]?.description || 'Erro ao criar conta';
-            toast(errorMessage, 'error');
+            toast(errorText(error, 'Erro ao criar conta'), 'error');
         } finally {
             setIsLoading(false);
         }
@@ -180,7 +178,7 @@ export const Signup = () => {
                 await loginWithGoogle(credentialResponse.credential);
                 toast('Conta criada com Google com sucesso!', 'success');
                 navigate('/');
-            } catch (error) {
+            } catch {
                 toast('Erro ao criar conta com Google', 'error');
             } finally {
                 setIsLoading(false);

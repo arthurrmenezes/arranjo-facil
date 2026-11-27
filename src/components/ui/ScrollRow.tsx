@@ -32,7 +32,7 @@ export const ScrollRow = ({ children, className }: { children: ReactNode; classN
         if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: 'smooth' });
     };
 
-    const Arrow = ({ dir }: { dir: 1 | -1 }) => (
+    const arrow = (dir: 1 | -1) => (
         <button
             type="button"
             onClick={() => scroll(dir)}
@@ -50,11 +50,11 @@ export const ScrollRow = ({ children, className }: { children: ReactNode; classN
 
     return (
         <div className="relative">
-            {canLeft && <Arrow dir={-1} />}
+            {canLeft && arrow(-1)}
             <div ref={ref} onScroll={update} className={cn('scroll-row', className)}>
                 {children}
             </div>
-            {canRight && <Arrow dir={1} />}
+            {canRight && arrow(1)}
         </div>
     );
 };

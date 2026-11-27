@@ -3,6 +3,7 @@ import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { mediaUrl, uploadImage } from '../../lib/media';
 import { useToast } from './Toast';
 import { cn } from '../../lib/utils';
+import { errorText } from '../../lib/errors';
 
 interface Props {
     value?: string | null;
@@ -25,8 +26,8 @@ export const ImageUpload = ({ value, onChange, kind, placeholder, className }: P
         setBusy(true);
         try {
             onChange(await uploadImage(file, kind));
-        } catch (e: any) {
-            toast(typeof e?.response?.data === 'string' ? e.response.data : (e?.message || 'Erro ao enviar a imagem'), 'error');
+        } catch (e) {
+            toast(errorText(e, e instanceof Error && e.message ? e.message : 'Erro ao enviar a imagem'), 'error');
         } finally {
             setBusy(false);
             if (input.current) input.current.value = '';

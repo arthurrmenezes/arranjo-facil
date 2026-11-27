@@ -6,7 +6,10 @@ import { useStore } from '../store/useStore';
 import { useToast } from '../components/ui/Toast';
 import { ImageUpload } from '../components/ui/ImageUpload';
 import { ActiveSessions } from '../components/settings/ActiveSessions';
+import { ChangePassword } from '../components/settings/ChangePassword';
+import { ChangeEmail } from '../components/settings/ChangeEmail';
 import { User as UserIcon } from 'lucide-react';
+import { errorText } from '../lib/errors';
 
 export const Settings = () => {
     const { currentUser, updateProfile } = useStore();
@@ -15,16 +18,15 @@ export const Settings = () => {
     const [name, setName] = useState(currentUser?.name || '');
     const [username, setUsername] = useState(currentUser?.username || '');
     const [bio, setBio] = useState(currentUser?.bio || '');
-    const [email, setEmail] = useState(currentUser?.email || '');
     const [isSaving, setIsSaving] = useState(false);
 
     const handleSave = async () => {
         setIsSaving(true);
         try {
-            await updateProfile({ name, username, bio }); // Email update usually requires more verification, skipping for now or just sending it if backend allows
+            await updateProfile({ name, username, bio }); // o e-mail tem fluxo próprio (ChangeEmail), com confirmação
             toast('Perfil atualizado com sucesso!', 'success');
-        } catch (error: any) {
-            toast(error.response?.data || 'Erro ao atualizar perfil', 'error');
+        } catch (error) {
+            toast(errorText(error, 'Erro ao atualizar perfil'), 'error');
         } finally {
             setIsSaving(false);
         }
@@ -36,8 +38,8 @@ export const Settings = () => {
         try {
             await updateProfile({ name: currentUser.name, username: currentUser.username, bio: currentUser.bio, avatar: url ?? '' });
             toast(url ? 'Foto atualizada!' : 'Foto removida', 'success');
-        } catch (error: any) {
-            toast(typeof error.response?.data === 'string' ? error.response.data : 'Erro ao salvar a foto', 'error');
+        } catch (error) {
+            toast(errorText(error, 'Erro ao salvar a foto'), 'error');
         }
     };
 
@@ -49,7 +51,7 @@ export const Settings = () => {
         try {
             await useStore.getState().deleteAccount();
             toast('Conta excluída com sucesso.', 'success');
-        } catch (error) {
+        } catch {
             toast('Erro ao excluir conta.', 'error');
         }
     };
@@ -108,13 +110,10 @@ export const Settings = () => {
 
                 <div className="bg-white dark:bg-dark-surface p-6 rounded-xl border border-gray-100 dark:border-dark-border space-y-6">
                     <h2 className="text-lg font-semibold">Conta</h2>
-                    <Input
-                        label="Email"
-                        value={email}
-                        readOnly
-                        disabled
-                        className="opacity-60 cursor-not-allowed"
-                    />
+                    <ChangeEmail currentEmail={currentUser.email} hasPassword={currentUser.hasPassword !== false} />
+                    <div className="pt-4 border-t border-gray-100 dark:border-dark-border">
+                        <ChangePassword hasPassword={currentUser.hasPassword !== false} />
+                    </div>
                     <div className="pt-4 border-t border-gray-100 dark:border-dark-border">
                         <ActiveSessions />
                     </div>

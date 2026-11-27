@@ -22,7 +22,7 @@ export const AdminMusics = () => {
     const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
     const allChecked = list.items.length > 0 && list.items.every(m => selected.has(m.id));
-    const toggle = (id: string) => setSelected(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    const toggle = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     const toggleAll = () => setSelected(allChecked ? new Set() : new Set(list.items.map(m => m.id)));
 
     const bulk = async (action: 'delete' | 'public' | 'private' | 'category', value?: string) => {

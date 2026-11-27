@@ -1,4 +1,5 @@
 import api from './api';
+import { errorText } from '../lib/errors';
 
 export interface Paged<T> {
     items: T[];
@@ -102,13 +103,7 @@ type Query = Record<string, string | number | undefined>;
 const clean = (q: Query) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '' && v !== undefined));
 
 /** Extrai uma mensagem legível de um erro do axios/ASP.NET. */
-export const errorMessage = (e: any, fallback = 'Algo deu errado.'): string => {
-    const data = e?.response?.data;
-    if (typeof data === 'string' && data) return data;
-    if (data?.errors) return Object.values(data.errors).flat().join(' ');
-    if (Array.isArray(data)) return data.map((x: any) => x.description ?? String(x)).join(' ');
-    return data?.title ?? fallback;
-};
+export const errorMessage = (e: unknown, fallback = 'Algo deu errado.'): string => errorText(e, fallback);
 
 export const adminApi = {
     stats: () => api.get<AdminStats>('/admin/stats').then(r => r.data),

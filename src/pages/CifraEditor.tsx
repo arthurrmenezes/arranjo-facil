@@ -7,7 +7,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
 import { useToast } from '../components/ui/Toast';
-import { CATEGORIES, KEYS, TUNINGS } from '../lib/constants';
+import { CATEGORIES, KEYS, KEYS_MAJOR, KEYS_MINOR, TUNINGS } from '../lib/constants';
 
 
 export const CifraEditor = () => {
@@ -92,7 +92,7 @@ export const CifraEditor = () => {
                 toast('Cifra criada com sucesso!', 'success');
                 navigate(`/cifras/${newCifra.id}`);
             }
-        } catch (error) {
+        } catch {
             toast('Erro ao salvar cifra', 'error');
         } finally {
             setIsSaving(false);
@@ -105,7 +105,7 @@ export const CifraEditor = () => {
             await deleteCifra(id);
             toast('Cifra excluída com sucesso!', 'success');
             navigate('/cifras');
-        } catch (error) {
+        } catch {
             toast('Erro ao excluir cifra.', 'error');
         }
     };
@@ -182,11 +182,14 @@ export const CifraEditor = () => {
                                     onChange={(e) => setOriginalKey(e.target.value)}
                                     className="flex h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-surface dark:border-dark-border dark:text-white dark:focus:ring-primary-400 transition-all duration-200"
                                 >
-                                    {KEYS.map((key) => (
-                                        <option key={key} value={key}>
-                                            {key}
-                                        </option>
-                                    ))}
+                                    {/* Cifras antigas podem ter um tom fora da lista (ex.: C#): ele continua aparecendo */}
+                                    {!KEYS.includes(originalKey) && <option value={originalKey}>{originalKey}</option>}
+                                    <optgroup label="Tons maiores">
+                                        {KEYS_MAJOR.map((key) => <option key={key} value={key}>{key}</option>)}
+                                    </optgroup>
+                                    <optgroup label="Tons menores">
+                                        {KEYS_MINOR.map((key) => <option key={key} value={key}>{key}</option>)}
+                                    </optgroup>
                                 </select>
                             </div>
 
@@ -255,7 +258,7 @@ export const CifraEditor = () => {
                                     setContent(e.target.value);
                                     if (errors.content) setErrors({ ...errors, content: '' });
                                 }}
-                                placeholder="[C]When the night has come..."
+                                placeholder={['[Intro]', 'G        D', 'Noite feliz, noite feliz', '', 'ou com os acordes no meio da letra:', 'Noite [G]feliz, noite [D]feliz'].join('\n')}
                             />
                             {errors.content && <p className="text-sm text-red-500 mt-1">{errors.content}</p>}
                         </div>
