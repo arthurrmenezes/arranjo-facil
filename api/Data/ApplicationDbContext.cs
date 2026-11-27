@@ -1,4 +1,5 @@
 using ArranjoFacil.API.Models;
+using ArranjoFacil.API.Services;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,36 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ModerationLog> ModerationLogs { get; set; }
     public DbSet<StoredImage> Images { get; set; }
     public DbSet<UserSession> UserSessions { get; set; }
+
+    // Mantém o texto de busca em dia sempre que uma música ou playlist é criada ou tem título, artista, letra ou tags alterados.
+    // Mudar só curtidas ou visualizações não refaz o índice.
+    private void RefreshSearchText()
+    {
+        foreach (var e in ChangeTracker.Entries<Music>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            if (e.State == EntityState.Added || e.Property(m => m.SearchText).IsModified is false && (
+                    e.Property(m => m.Title).IsModified || e.Property(m => m.Artist).IsModified || e.Property(m => m.Content).IsModified ||
+                    e.Property(m => m.Category).IsModified || e.Property(m => m.Tags).IsModified))
+                e.Entity.SearchText = SearchIndex.ForMusic(e.Entity);
+        }
+        foreach (var e in ChangeTracker.Entries<Playlist>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            if (e.State == EntityState.Added || e.Property(p => p.Title).IsModified || e.Property(p => p.Description).IsModified)
+                e.Entity.SearchText = SearchIndex.ForPlaylist(e.Entity);
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        RefreshSearchText();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        RefreshSearchText();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

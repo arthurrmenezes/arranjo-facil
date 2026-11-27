@@ -19,6 +19,9 @@ public class Playlist
 
     public int Likes { get; set; }
 
+    /// <summary>Texto para busca (título e descrição, em minúsculas e sem acento). Mantido pelo ApplicationDbContext.</summary>
+    public string SearchText { get; set; } = string.Empty;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

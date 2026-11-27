@@ -265,6 +265,9 @@ using (var scope = app.Services.CreateScope())
     if (app.Environment.IsEnvironment("Testing")) db.Database.EnsureCreated();
     else db.Database.Migrate();
 
+    // Texto de busca das músicas e playlists antigas (só faz algo na primeira subida depois da migração)
+    await SearchBackfill.RunAsync(db);
+
     // Garante o papel Admin e promove os e-mails listados em "Admin:Emails"
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     if (!await roleManager.RoleExistsAsync(Roles.Admin))

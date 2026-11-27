@@ -42,6 +42,9 @@ public class MusicDto
     public bool IsHidden { get; set; }
     public string? HiddenReason { get; set; }
 
+    /// <summary>Só na busca: o verso da letra que contém o trecho buscado (quando o título e o artista não bastam).</summary>
+    public string? Snippet { get; set; }
+
     // Preenchidos apenas quando a música vem dentro de uma playlist
     public int? Position { get; set; }
     public string? PlaylistKey { get; set; }

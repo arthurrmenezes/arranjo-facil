@@ -43,11 +43,10 @@ public class MusicsController : ControllerBase
 
         var query = _context.Musics.Include(c => c.Author).AsQueryable();
 
-        if (!string.IsNullOrEmpty(search))
-        {
-            var s = search.ToLower();
-            query = query.Where(c => c.Title.ToLower().Contains(s) || c.Artist.ToLower().Contains(s));
-        }
+        // Sem diferenciar maiúsculas e acentos, e também pelo trecho da letra ("nao" acha "Não")
+        var term = SearchIndex.Fold(search);
+        if (term.Length > 0)
+            query = query.Where(c => c.SearchText.Contains(term));
 
         var userId = _userManager.GetUserId(User);
         if (filter is "mine" or "favorites" or "library" && userId == null) return Unauthorized();

@@ -26,6 +26,9 @@ public class Music
 
     public List<string> Tags { get; set; } = new();
 
+    /// <summary>Texto para busca (título, artista, tags e letra, em minúsculas e sem acento). Mantido pelo ApplicationDbContext.</summary>
+    public string SearchText { get; set; } = string.Empty;
+
     public int Likes { get; set; }
     public int Favorites { get; set; }
     public int Views { get; set; }

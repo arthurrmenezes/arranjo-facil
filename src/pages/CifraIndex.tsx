@@ -66,7 +66,7 @@ export const CifraIndex = () => {
                     <div className="flex gap-4">
                         <div className="flex-1">
                             <Input
-                                placeholder="Buscar por música ou artista..."
+                                placeholder="Buscar por música, artista ou trecho da letra..."
                                 leftIcon={<Search className="h-5 w-5 text-gray-400" />}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}

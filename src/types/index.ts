@@ -36,6 +36,8 @@ export interface Cifra {
     views: number;
     isHidden?: boolean;
     hiddenReason?: string;
+    /** Só na busca: o verso da letra que contém o trecho buscado */
+    snippet?: string | null;
     /** Só quando a música vem dentro de uma playlist */
     position?: number;
     playlistKey?: string | null;

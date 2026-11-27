@@ -1,5 +1,6 @@
 using ArranjoFacil.API.Data;
 using ArranjoFacil.API.DTOs;
+using ArranjoFacil.API.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,23 +23,26 @@ public class SearchController : ControllerBase
         if (string.IsNullOrWhiteSpace(q)) return Ok(new SearchResponseDto());
 
         var query = q.Trim().ToLower();
+        // Para músicas e playlists: sem maiúsculas e sem acentos ("nao" acha "Não")
+        var term = SearchIndex.Fold(q);
+        if (term.Length == 0) return Ok(new SearchResponseDto());
         var now = DateTimeOffset.UtcNow;
 
-        var musics = await _context.Musics
+        // Título e artista valem mais que um verso da letra: pega os mais vistos e reordena na memória
+        var candidates = await _context.Musics
             .Include(m => m.Author)
-            .Where(m => m.Visibility == "public" && !m.IsHidden &&
-                       (m.Title.ToLower().Contains(query) ||
-                        m.Artist.ToLower().Contains(query) ||
-                        m.Category.ToLower().Contains(query) ||
-                        m.Tags.Any(t => t.ToLower().Contains(query))))
+            .Where(m => m.Visibility == "public" && !m.IsHidden && m.SearchText.Contains(term))
             .OrderByDescending(m => m.Views)
-            .Take(20)
+            .Take(60)
             .ToListAsync();
+        var musics = candidates
+            .OrderByDescending(m => SearchIndex.MatchesTitleOrArtist(m, term))
+            .ThenByDescending(m => m.Views)
+            .Take(20)
+            .ToList();
 
         var playlists = await PlaylistsController.ProjectSummary(_context.Playlists
-                .Where(p => p.Visibility == "public" && !p.IsHidden &&
-                           (p.Title.ToLower().Contains(query) ||
-                            (p.Description != null && p.Description.ToLower().Contains(query))))
+                .Where(p => p.Visibility == "public" && !p.IsHidden && p.SearchText.Contains(term))
                 .OrderByDescending(p => p.Favorites)
                 .Take(20))
             .ToListAsync();
@@ -62,7 +66,13 @@ public class SearchController : ControllerBase
 
         return Ok(new SearchResponseDto
         {
-            Musics = musics.Select(m => MusicDto.From(m, includeContent: false)).ToList(),
+            Musics = musics.Select(m =>
+            {
+                var dto = MusicDto.From(m, includeContent: false);
+                // Achou pela letra (não pelo título/artista)? Mostra o verso
+                if (!SearchIndex.MatchesTitleOrArtist(m, term)) dto.Snippet = SearchIndex.Snippet(m.Content, term);
+                return dto;
+            }).ToList(),
             Playlists = playlists,
             Users = users
         });

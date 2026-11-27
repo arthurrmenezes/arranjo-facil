@@ -66,11 +66,9 @@ public class PlaylistsController : ControllerBase
         limit = Math.Clamp(limit, 1, 200);
         var query = _context.Playlists.AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.ToLower();
-            query = query.Where(p => p.Title.ToLower().Contains(s) || (p.Description != null && p.Description.ToLower().Contains(s)));
-        }
+        var term = SearchIndex.Fold(search);
+        if (term.Length > 0)
+            query = query.Where(p => p.SearchText.Contains(term));
 
         var userId = _userManager.GetUserId(User);
         if (filter is "mine" or "favorites" or "library" && userId == null) return Unauthorized();

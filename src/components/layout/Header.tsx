@@ -64,7 +64,7 @@ export const Header = () => {
                     <form onSubmit={handleSearch} className="hidden md:block flex-1 max-w-md ml-auto relative">
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
                         <input
-                            placeholder="Buscar músicas, artistas, perfis..."
+                            placeholder="Buscar músicas, artistas, trechos da letra, perfis..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="w-full h-10 pl-10 pr-4 rounded-full bg-black/[0.04] border border-transparent text-sm placeholder:text-gray-400 focus:outline-none focus:bg-white focus:border-primary-300 focus:ring-4 focus:ring-primary-500/10 transition-all dark:bg-white/5 dark:text-white dark:focus:bg-dark-surface"

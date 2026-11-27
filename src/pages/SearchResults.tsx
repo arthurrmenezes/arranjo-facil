@@ -94,6 +94,11 @@ export const SearchResults = () => {
                                                         <p className="text-sm text-gray-500 dark:text-gray-400">
                                                             {music.artist}
                                                         </p>
+                                                        {music.snippet && (
+                                                            <p className="mt-1 text-sm italic text-gray-600 dark:text-gray-300">
+                                                                “{music.snippet}”
+                                                            </p>
+                                                        )}
                                                     </div>
                                                     <Badge variant="secondary" className="text-xs">
                                                         {music.category}
