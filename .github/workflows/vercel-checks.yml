@@ -1,0 +1,33 @@
+name: Vercel checks
+
+# A Vercel monta o site e só o coloca em PRODUÇÃO depois que estes checks passam.
+# O check "Vercel - arranjo-facil: testes" precisa estar cadastrado em
+# Vercel > Settings > Build and Deployment > Deployment Checks (GitHub).
+on:
+  repository_dispatch:
+    types:
+      - 'vercel.deployment.ready'
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # este evento roda no último commit da main; testa o commit que a Vercel realmente publicou
+          ref: ${{ github.event.client_payload.git.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Avisar a Vercel
+        uses: vercel/repository-dispatch/actions/status@v1
+        with:
+          name: 'Vercel - arranjo-facil: testes'
