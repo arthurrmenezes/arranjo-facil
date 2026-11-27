@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Headers;
@@ -71,6 +72,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         {
             _db.Open();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>(); // EF 9+: guarda a configuração do Npgsql
             services.AddDbContext<ApplicationDbContext>(o => o.UseSqlite(_db));
 
             services.RemoveAll<IEmailService>();

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { saveOfflinePlaylist, getOfflinePlaylist, saveOfflineCifra, getOfflineCifra, clearOffline, isNetworkError } from '../lib/offline';
 import api from '../services/api';
 import type { User, Cifra, Playlist, SearchResults } from '../types';
 
@@ -114,6 +115,7 @@ export const useStore = create<AppState>((set, get) => ({
         if (refreshToken) api.post('/auth/logout', { refreshToken }).catch(() => { /* já saiu localmente */ });
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
+        clearOffline(); // não deixa músicas e playlists salvas no aparelho
         set({ currentUser: null, isAuthenticated: false });
     },
     checkAuth: async () => {
@@ -155,6 +157,7 @@ export const useStore = create<AppState>((set, get) => ({
         set({ isLoading: true, error: null });
         try {
             const response = await api.get(`/musics/${id}`);
+            saveOfflineCifra(response.data);
             set((state) => {
                 const exists = state.cifras.find(c => c.id === id);
                 if (exists) {
@@ -164,6 +167,12 @@ export const useStore = create<AppState>((set, get) => ({
             });
         } catch (error: any) {
             console.error('Error fetching cifra:', error);
+            // Sem internet: usa a última cópia guardada neste aparelho
+            const offline = isNetworkError(error) ? getOfflineCifra(id) : null;
+            if (offline) {
+                set((state) => ({ cifras: state.cifras.some(c => c.id === id) ? state.cifras.map(c => c.id === id ? offline : c) : [...state.cifras, offline] }));
+                return;
+            }
             if (error.response && error.response.status === 403) {
                 set({ error: 'forbidden' });
             } else {
@@ -188,6 +197,7 @@ export const useStore = create<AppState>((set, get) => ({
         set({ isLoading: true });
         try {
             const response = await api.get(`/playlists/${id}`);
+            saveOfflinePlaylist(response.data);
             set((state) => {
                 const exists = state.playlists.find(p => p.id === id);
                 if (exists) {
@@ -197,6 +207,11 @@ export const useStore = create<AppState>((set, get) => ({
             });
         } catch (error) {
             console.error('Error fetching playlist:', error);
+            // Sem internet: usa a última cópia guardada neste aparelho
+            const offline = isNetworkError(error) ? getOfflinePlaylist(id) : null;
+            if (offline) {
+                set((state) => ({ playlists: state.playlists.some(p => p.id === id) ? state.playlists.map(p => p.id === id ? offline : p) : [...state.playlists, offline] }));
+            }
         } finally {
             set({ isLoading: false });
         }

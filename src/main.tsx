@@ -13,3 +13,8 @@ root.render(
     ? <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}><App /></GoogleOAuthProvider>
     : <App />,
 )
+
+// Service worker: abre o site e toca cifras sem internet (só em produção)
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* sem offline, o site segue normal */ }); });
+}

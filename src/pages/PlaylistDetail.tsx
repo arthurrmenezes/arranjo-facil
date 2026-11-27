@@ -1,7 +1,8 @@
 import { mediaUrl, profilePath } from '../lib/media';
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Play, Trash2, Plus, Edit2, Heart, Search, Share2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Play, Trash2, Plus, Edit2, Heart, Search, Share2, ChevronUp, ChevronDown, Printer, MessageCircle, WifiOff } from 'lucide-react';
+import { hasOfflinePlaylist } from '../lib/offline';
 import { KEYS } from '../lib/constants';
 import { ImageUpload } from '../components/ui/ImageUpload';
 import { ReportButton } from '../components/moderation/ReportButton';
@@ -179,10 +180,29 @@ export const PlaylistDetail = () => {
         }
     };
 
-    const handleShare = () => {
-        navigator.clipboard.writeText(window.location.href);
-        toast('Link copiado para a área de transferência!', 'success');
+    const handleShare = async () => {
+        const url = window.location.href;
+        // Celular: abre o menu de compartilhar do sistema. Computador: copia o link.
+        if (typeof navigator.share === 'function' && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+            try { await navigator.share({ title: playlist.title, text: `Repertório "${playlist.title}" no Arranjo Fácil`, url }); return; }
+            catch (e) { if ((e as DOMException)?.name === 'AbortError') return; }
+        }
+        try {
+            await navigator.clipboard.writeText(url);
+            toast('Link copiado para a área de transferência!', 'success');
+        } catch {
+            toast('Não foi possível copiar o link', 'error');
+        }
     };
+
+    // O WhatsApp monta a prévia (título, descrição e capa) a partir do link
+    const handleWhatsApp = () => {
+        const text = `🎵 ${playlist.title}
+${window.location.href}`;
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    };
+
+    const availableOffline = hasOfflinePlaylist(playlist.id);
 
     const filteredLibrary = libraryMusics.filter(m =>
         m.title.toLowerCase().includes(librarySearch.toLowerCase()) ||
@@ -216,9 +236,9 @@ export const PlaylistDetail = () => {
 
                     <div className="flex-1 space-y-4">
                         <div>
-                            <div className="flex items-center justify-between gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-4">
                                 <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{playlist.title}</h1>
-                                <div className="flex gap-2">
+                                <div className="flex flex-wrap gap-2">
                                     <Button
                                         variant="secondary"
                                         size="sm"
@@ -235,6 +255,16 @@ export const PlaylistDetail = () => {
                                     >
                                         Compartilhar
                                     </Button>
+                                    {playlist.visibility === 'public' && (
+                                        <Button variant="secondary" size="sm" leftIcon={<MessageCircle className="h-4 w-4" />} onClick={handleWhatsApp}>
+                                            WhatsApp
+                                        </Button>
+                                    )}
+                                    <Link to={`/playlists/${playlist.id}/print`}>
+                                        <Button variant="secondary" size="sm" leftIcon={<Printer className="h-4 w-4" />}>
+                                            Imprimir / PDF
+                                        </Button>
+                                    </Link>
                                     {!isOwner && <ReportButton targetType="playlist" targetId={playlist.id} />}
                                     {isOwner && (
                                         <Button
@@ -249,6 +279,11 @@ export const PlaylistDetail = () => {
                                 </div>
                             </div>
                             <p className="text-gray-500 dark:text-gray-400 text-lg">{playlist.description}</p>
+                            {availableOffline && (
+                                <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-primary-700 dark:text-primary-300">
+                                    <WifiOff className="h-3.5 w-3.5" /> Disponível offline neste aparelho
+                                </p>
+                            )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -405,7 +440,7 @@ export const PlaylistDetail = () => {
                             >
                                 Excluir Playlist
                             </Button>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                                 <Button variant="ghost" onClick={() => setIsEditModalOpen(false)}>Cancelar</Button>
                                 <Button onClick={handleUpdatePlaylist}>Salvar</Button>
                             </div>

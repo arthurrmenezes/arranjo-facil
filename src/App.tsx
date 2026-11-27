@@ -29,6 +29,7 @@ const TopCifras = page(() => import('./pages/TopCifras'), 'TopCifras');
 const PlaylistIndex = page(() => import('./pages/PlaylistIndex'), 'PlaylistIndex');
 const TopPlaylists = page(() => import('./pages/TopPlaylists'), 'TopPlaylists');
 const PlaylistDetail = page(() => import('./pages/PlaylistDetail'), 'PlaylistDetail');
+const PlaylistPrint = page(() => import('./pages/PlaylistPrint'), 'PlaylistPrint');
 const UserCifras = page(() => import('./pages/UserCifras'), 'UserCifras');
 const UserPlaylists = page(() => import('./pages/UserPlaylists'), 'UserPlaylists');
 const UserConnections = page(() => import('./pages/UserConnections'), 'default');
@@ -115,6 +116,7 @@ function App() {
             <Route path="/cifras/top" element={<TopCifras />} />
             <Route path="/playlists/top" element={<TopPlaylists />} />
             <Route path="/playlists/:id" element={<PlaylistDetail />} />
+            <Route path="/playlists/:id/print" element={<PlaylistPrint />} />
             <Route path="/users/:id" element={<Profile />} />
             <Route path="/users/:id/cifras" element={<UserCifras />} />
             <Route path="/users/:id/playlists" element={<UserPlaylists />} />
