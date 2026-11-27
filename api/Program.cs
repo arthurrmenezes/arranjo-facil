@@ -20,7 +20,7 @@ builder.WebHost.ConfigureKestrel(o =>
     o.AddServerHeader = false;
 });
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(o => o.Filters.Add<RejectNulCharactersFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
@@ -29,6 +29,10 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddHttpClient<IEmailService, BrevoEmailService>(c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<ModerationService>();
+builder.Services.AddScoped<LoginGuard>();
+builder.Services.AddSingleton<GhostLockouts>();
+builder.Services.AddSingleton<EmailThrottle>();
+builder.Services.AddSingleton<KeyedLocks>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 
@@ -165,6 +169,8 @@ builder.Services.AddAuthentication(options =>
 
 // CORS: só os sites oficiais. Sem cookies (o login vai no cabeçalho Authorization).
 var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+// O site local (npm run dev) só é aceito quando a API roda em desenvolvimento; em produção ficam só os sites oficiais
+if (builder.Environment.IsDevelopment()) allowedOrigins = allowedOrigins.Append("http://localhost:5173").Distinct().ToArray();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Site", policy =>

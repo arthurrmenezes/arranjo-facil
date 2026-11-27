@@ -1,6 +1,7 @@
 using ArranjoFacil.API.Data;
 using ArranjoFacil.API.DTOs;
 using ArranjoFacil.API.Models;
+using ArranjoFacil.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -71,8 +72,9 @@ public class UsersController : ControllerBase
             return NotFound();
         }
 
-        // Perfis banidos somem para o público
-        if (await _userManager.IsLockedOutAsync(user) && !User.IsInRole(Roles.Admin))
+        // Perfis banidos somem para o público. Um bloqueio temporário por tentativas de senha NÃO esconde o perfil:
+        // senão quem chuta a senha de outra pessoa faria o perfil dela sumir.
+        if (user.BannedAt != null && await _userManager.IsLockedOutAsync(user) && !User.IsInRole(Roles.Admin))
         {
             return NotFound();
         }
@@ -279,7 +281,14 @@ public class UsersController : ControllerBase
             currentUser.Following.Add(targetUser);
         }
 
-        await _context.SaveChangesAsync();
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (DbErrors.IsRaceConflict(ex))
+        {
+            // Clique duplo ou duas abas: outro pedido igual já fez a mudança. Devolve o estado de agora.
+            _context.ChangeTracker.Clear();
+            var now = await _context.Users.AnyAsync(u => u.Id == currentUserId && u.Following.Any(f => f.Id == id));
+            return Ok(new { isFollowing = now });
+        }
 
         return Ok(new { isFollowing = !isFollowing });
     }
@@ -289,6 +298,7 @@ public class UsersController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int limit = 10)
     {
+        (page, limit) = (Paging.ClampPage(page), Math.Clamp(limit, 1, 100));
         var user = await _userManager.Users
             .Include(u => u.Following)
             .FirstOrDefaultAsync(u => u.Id == id);
@@ -332,6 +342,7 @@ public class UsersController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int limit = 10)
     {
+        (page, limit) = (Paging.ClampPage(page), Math.Clamp(limit, 1, 100));
         var user = await _userManager.Users
             .Include(u => u.Followers)
             .FirstOrDefaultAsync(u => u.Id == id);

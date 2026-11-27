@@ -36,7 +36,7 @@ public partial class AdminController : ControllerBase
     private string? CurrentUserId => _userManager.GetUserId(User);
 
     private static (int page, int limit) Normalize(int page, int limit) =>
-        (Math.Max(1, page), Math.Clamp(limit, 1, 100));
+        (Paging.ClampPage(page), Math.Clamp(limit, 1, 100));
 
     // ───────────────────────── Dashboard ─────────────────────────
 
@@ -381,6 +381,9 @@ public partial class AdminController : ControllerBase
         user.FavoriteMusics.Clear();
         user.FavoritePlaylists.Clear();
         await _context.SaveChangesAsync();
+
+        // As fotos da pessoa saem junto (a exclusão feita pela própria pessoa já fazia isso)
+        await _context.Images.Where(i => i.OwnerId == id).ExecuteDeleteAsync();
 
         _moderation.Log(User, "delete", "user", id, user.Name, null);
         var result = await _userManager.DeleteAsync(user);

@@ -18,12 +18,14 @@ public class MusicsController : ControllerBase
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ModerationService _moderation;
+    private readonly KeyedLocks _locks;
 
-    public MusicsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation)
+    public MusicsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation, KeyedLocks locks)
     {
         _context = context;
         _userManager = userManager;
         _moderation = moderation;
+        _locks = locks;
     }
 
     private bool IsAdmin => User.IsInRole(Roles.Admin);
@@ -38,7 +40,7 @@ public class MusicsController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int limit = 10)
     {
-        page = Math.Max(1, page);
+        page = Paging.ClampPage(page);
         limit = Math.Clamp(limit, 1, 200);
 
         var query = _context.Musics.Include(c => c.Author).AsQueryable();
@@ -137,6 +139,9 @@ public class MusicsController : ControllerBase
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Unauthorized();
 
+        // Um pedido por vez por usuário: sem isso, vários pedidos juntos passam todos pela conferência do limite diário
+        using var creationLock = await _locks.AcquireAsync("create:" + user.Id);
+
         var quota = await _moderation.CheckMusicQuotaAsync(user, IsAdmin);
         if (quota != null) return StatusCode(429, quota);
 
@@ -146,6 +151,7 @@ public class MusicsController : ControllerBase
         var music = new Music { AuthorId = user.Id, CreatedAt = DateTime.UtcNow };
         Apply(music, dto);
         _context.Musics.Add(music);
+        _moderation.RecordCreation(user.Id, "music"); // conta para o limite diário mesmo se a cifra for apagada depois
         await _context.SaveChangesAsync();
 
         music.Author = user;
@@ -207,18 +213,20 @@ public class MusicsController : ControllerBase
         // Não dá para favoritar conteúdo privado/oculto de outra pessoa
         if (music.AuthorId != userId && (music.Visibility != "public" || music.IsHidden)) return NotFound();
 
-        if (user.FavoriteMusics.Any(c => c.Id == id))
+        if (user.FavoriteMusics.Any(c => c.Id == id)) user.FavoriteMusics.Remove(music);
+        else user.FavoriteMusics.Add(music);
+
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (DbErrors.IsRaceConflict(ex))
         {
-            user.FavoriteMusics.Remove(music);
-            music.Favorites = Math.Max(0, music.Favorites - 1);
-        }
-        else
-        {
-            user.FavoriteMusics.Add(music);
-            music.Favorites++;
+            // Clique duplo ou duas abas: outro pedido igual já fez a mudança. Não é erro; devolve o estado de agora.
+            _context.ChangeTracker.Clear();
         }
 
-        await _context.SaveChangesAsync();
-        return Ok(new { isFavorited = user.FavoriteMusics.Any(c => c.Id == id), favoritesCount = music.Favorites });
+        // O contador vem da contagem real, não de "+1" em memória (que perde pedidos simultâneos)
+        var count = await _context.Users.CountAsync(u => u.FavoriteMusics.Any(m => m.Id == id));
+        await _context.Musics.Where(m => m.Id == id).ExecuteUpdateAsync(s => s.SetProperty(m => m.Favorites, count));
+        var isFavorited = await _context.Users.AnyAsync(u => u.Id == userId && u.FavoriteMusics.Any(m => m.Id == id));
+        return Ok(new { isFavorited, favoritesCount = count });
     }
 }

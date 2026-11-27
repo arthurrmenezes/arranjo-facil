@@ -73,12 +73,37 @@ public class ModerationService
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Quantas cifras/playlists a conta CRIOU nas últimas 24 horas, inclusive as que já apagou.
+    /// Conta os registros de criação (UsageEvent) e, para o que foi criado antes de eles existirem, o que ainda está no ar.
+    /// </summary>
+    private async Task<int> CreatedInLastDayAsync(string userId, string kind)
+    {
+        var since = DateTime.UtcNow.AddDays(-1);
+        var events = await _context.UsageEvents.CountAsync(e => e.UserId == userId && e.Kind == kind && e.CreatedAt >= since);
+        var existing = kind == "music"
+            ? await _context.Musics.CountAsync(m => m.AuthorId == userId && m.CreatedAt >= since)
+            : await _context.Playlists.CountAsync(p => p.AuthorId == userId && p.CreatedAt >= since);
+        return Math.Max(events, existing);
+    }
+
+    /// <summary>Anota a criação. Chame antes do SaveChanges da cifra/playlist: os dois são gravados juntos.</summary>
+    public void RecordCreation(string userId, string kind) => _context.UsageEvents.Add(new UsageEvent { UserId = userId, Kind = kind });
+
+    /// <summary>Apaga os registros de criação com mais de 3 dias (de vez em quando, para não pesar em toda chamada).</summary>
+    private async Task PurgeOldUsageAsync()
+    {
+        if (Random.Shared.Next(50) != 0) return;
+        var cutoff = DateTime.UtcNow.AddDays(-3);
+        await _context.UsageEvents.Where(e => e.CreatedAt < cutoff).ExecuteDeleteAsync();
+    }
+
     /// <summary>Verifica o limite diário de criação de cifras. Retorna mensagem de erro ou null.</summary>
     public async Task<string?> CheckMusicQuotaAsync(ApplicationUser user, bool isAdmin)
     {
         if (isAdmin) return null;
-        var since = DateTime.UtcNow.AddDays(-1);
-        var count = await _context.Musics.CountAsync(m => m.AuthorId == user.Id && m.CreatedAt >= since);
+        await PurgeOldUsageAsync();
+        var count = await CreatedInLastDayAsync(user.Id, "music");
         var isNew = user.CreatedAt > DateTime.UtcNow.AddDays(-1);
         var max = isNew ? MaxMusicsPerDayNewAccount : MaxMusicsPerDay;
         return count >= max
@@ -89,8 +114,7 @@ public class ModerationService
     public async Task<string?> CheckPlaylistQuotaAsync(string userId, bool isAdmin)
     {
         if (isAdmin) return null;
-        var since = DateTime.UtcNow.AddDays(-1);
-        var count = await _context.Playlists.CountAsync(p => p.AuthorId == userId && p.CreatedAt >= since);
+        var count = await CreatedInLastDayAsync(userId, "playlist");
         return count >= MaxPlaylistsPerDay ? $"Limite de {MaxPlaylistsPerDay} playlists por dia atingido." : null;
     }
 

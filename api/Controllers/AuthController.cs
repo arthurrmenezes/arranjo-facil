@@ -25,6 +25,9 @@ public class AuthController : ControllerBase
     private readonly ModerationService _moderation;
     private readonly IConfiguration _config;
     private readonly ILogger<AuthController> _logger;
+    private readonly LoginGuard _loginGuard;
+    private readonly EmailThrottle _throttle;
+    private readonly KeyedLocks _locks;
 
     // Mensagem única para cadastro: não revela se o e-mail já tem conta
     private const string RegisterOkMessage = "Cadastro recebido! Confira seu e-mail para confirmar a conta.";
@@ -39,7 +42,10 @@ public class AuthController : ControllerBase
         IEmailService emailService,
         ModerationService moderation,
         IConfiguration config,
-        ILogger<AuthController> logger)
+        ILogger<AuthController> logger,
+        LoginGuard loginGuard,
+        EmailThrottle throttle,
+        KeyedLocks locks)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -50,6 +56,9 @@ public class AuthController : ControllerBase
         _moderation = moderation;
         _config = config;
         _logger = logger;
+        _loginGuard = loginGuard;
+        _throttle = throttle;
+        _locks = locks;
     }
 
     /// <summary>URL do site (config "App:FrontendUrl"), usada nos links dos emails.</summary>
@@ -58,7 +67,7 @@ public class AuthController : ControllerBase
     private static string LockoutMessage(ApplicationUser user)
     {
         if (user.BannedAt == null)
-            return "Muitas tentativas de login. Aguarde alguns minutos e tente novamente.";
+            return LoginGuard.LockedMessage;
 
         var permanent = user.LockoutEnd == null || user.LockoutEnd > DateTimeOffset.UtcNow.AddYears(50);
         var until = permanent ? "permanentemente" : $"até {user.LockoutEnd!.Value.ToLocalTime():dd/MM/yyyy HH:mm}";
@@ -106,6 +115,8 @@ public class AuthController : ControllerBase
 
     private async Task SendConfirmationEmail(ApplicationUser user)
     {
+        // Limite por destinatário: quem pede vários reenvios (ou vários IPs pedindo pelo mesmo endereço) não enche a caixa dos outros
+        if (!_throttle.TryAcquire(user.Email)) return;
         var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
         var link = $"{FrontendUrl}/confirm-email?userId={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}";
         await _emailService.SendEmailAsync(user.Name, user.Email!, "Confirme seu e-mail - Arranjo Fácil",
@@ -138,6 +149,10 @@ public class AuthController : ControllerBase
         if (_moderation.FindBlockedWord(name, username) != null)
             return BadRequest("Nome ou nome de usuário contém termos não permitidos.");
 
+        // Dois cadastros do mesmo e-mail ao mesmo tempo passariam juntos pela conferência abaixo e criariam duas contas:
+        // aqui eles entram um de cada vez
+        using var registrationLock = await _locks.AcquireAsync("register:" + _userManager.NormalizeEmail(email));
+
         var normalizedUser = _userManager.NormalizeName(username);
         if (await _userManager.Users.AnyAsync(u => u.NormalizedUserName == normalizedUser))
             return BadRequest("Este nome de usuário já está em uso.");
@@ -147,6 +162,8 @@ public class AuthController : ControllerBase
         var existing = await FindByEmailAsync(email);
         if (existing != null)
         {
+            // Limite por destinatário: a resposta é a mesma, mas o dono do e-mail não recebe uma enxurrada de avisos
+            if (!_throttle.TryAcquire(existing.Email)) return Ok(new { message = RegisterOkMessage });
             try
             {
                 await _emailService.SendEmailAsync(existing.Name, existing.Email!, "Tentativa de cadastro com seu e-mail - Arranjo Fácil",
@@ -158,7 +175,13 @@ public class AuthController : ControllerBase
         }
 
         var user = new ApplicationUser { UserName = username, Email = email, Name = name, AcceptedTermsAt = DateTime.UtcNow };
-        var result = await _userManager.CreateAsync(user, dto.Password);
+        IdentityResult result;
+        try { result = await _userManager.CreateAsync(user, dto.Password); }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
+        {
+            // Outro cadastro com o mesmo username terminou no mesmo instante
+            return BadRequest("Este nome de usuário já está em uso.");
+        }
         if (!result.Succeeded)
             return BadRequest(string.Join(" ", result.Errors.Select(e => e.Description)));
 
@@ -173,12 +196,13 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<AuthResponseDto>> Login(LoginDto dto)
     {
         var user = await FindByEmailAsync(dto.Email);
-        if (user == null) return Unauthorized(InvalidCredentials);
 
-        // Confere a senha ANTES de revelar qualquer coisa sobre a conta
-        var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
-        if (result.IsLockedOut) return Unauthorized(LockoutMessage(user));
-        if (!result.Succeeded) return Unauthorized(InvalidCredentials);
+        // Mesmo caminho para e-mail que existe e e-mail que não existe: mesma demora, mesmas tentativas até bloquear,
+        // mesma mensagem. A senha é conferida ANTES de revelar qualquer coisa sobre a conta.
+        var check = await _loginGuard.CheckAsync(user, dto.Email, dto.Password);
+        if (check == PasswordCheck.LockedOut) return Unauthorized(user == null ? LoginGuard.LockedMessage : LockoutMessage(user));
+        if (check != PasswordCheck.Ok) return Unauthorized(InvalidCredentials);
+        if (user == null) return Unauthorized(InvalidCredentials);
 
         if (!await _userManager.IsEmailConfirmedAsync(user))
             return Unauthorized("Seu e-mail ainda não foi confirmado. Confira sua caixa de entrada (e o spam).");
@@ -220,6 +244,9 @@ public class AuthController : ControllerBase
         const string msg = "Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.";
         var user = await FindByEmailAsync(dto.Email);
         if (user == null || !await _userManager.IsEmailConfirmedAsync(user)) return Ok(new { message = msg });
+
+        // Limite por destinatário (a resposta é a mesma, para não revelar nada)
+        if (!_throttle.TryAcquire(user.Email)) return Ok(new { message = msg });
 
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);
         var link = $"{FrontendUrl}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
@@ -309,7 +336,7 @@ public class AuthController : ControllerBase
         }
         else
         {
-            if (await _userManager.IsLockedOutAsync(user)) return Unauthorized(LockoutMessage(user));
+            if (user.BannedAt != null && await _userManager.IsLockedOutAsync(user)) return Unauthorized(LockoutMessage(user));
 
             // O Google verificou o e-mail: conta pendente de confirmação fica confirmada
             if (!user.EmailConfirmed) user.EmailConfirmed = true;
@@ -395,9 +422,9 @@ public class AuthController : ControllerBase
         {
             if (string.IsNullOrEmpty(dto.CurrentPassword)) return BadRequest("Informe a senha atual.");
             // Conta nas tentativas erradas: sem isso, quem roubasse uma sessão poderia adivinhar a senha à vontade
-            var check = await _signInManager.CheckPasswordSignInAsync(user, dto.CurrentPassword, lockoutOnFailure: true);
-            if (check.IsLockedOut) return BadRequest("Muitas tentativas. Aguarde alguns minutos e tente novamente.");
-            if (!check.Succeeded) return BadRequest("Senha atual incorreta.");
+            var check = await _loginGuard.CheckAsync(user, user.Email, dto.CurrentPassword);
+            if (check == PasswordCheck.LockedOut) return BadRequest("Muitas tentativas. Aguarde alguns minutos e tente novamente.");
+            if (check != PasswordCheck.Ok) return BadRequest("Senha atual incorreta.");
             if (dto.CurrentPassword == dto.NewPassword) return BadRequest("A nova senha deve ser diferente da atual.");
             result = await _userManager.ChangePasswordAsync(user, dto.CurrentPassword, dto.NewPassword);
         }
@@ -446,10 +473,14 @@ public class AuthController : ControllerBase
         if (await _userManager.HasPasswordAsync(user))
         {
             if (string.IsNullOrEmpty(dto.Password)) return BadRequest("Informe sua senha para trocar o e-mail.");
-            var check = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
-            if (check.IsLockedOut) return BadRequest("Muitas tentativas. Aguarde alguns minutos e tente novamente.");
-            if (!check.Succeeded) return BadRequest("Senha incorreta.");
+            var check = await _loginGuard.CheckAsync(user, user.Email, dto.Password);
+            if (check == PasswordCheck.LockedOut) return BadRequest("Muitas tentativas. Aguarde alguns minutos e tente novamente.");
+            if (check != PasswordCheck.Ok) return BadRequest("Senha incorreta.");
         }
+
+        // Cada conta pode pedir poucas trocas por hora (o pedido manda e-mail para um endereço que não é o dela)
+        if (!_throttle.TryAcquireKey("change-email:" + user.Id, 3, 10))
+            return StatusCode(StatusCodes.Status429TooManyRequests, "Você pediu a troca de e-mail muitas vezes. Tente novamente mais tarde.");
 
         if (await FindByEmailAsync(newEmail) != null) return Ok(new { message = msg });
 
@@ -457,14 +488,21 @@ public class AuthController : ControllerBase
         {
             var token = await _userManager.GenerateChangeEmailTokenAsync(user, newEmail);
             var link = $"{FrontendUrl}/confirm-new-email?userId={Uri.EscapeDataString(user.Id)}&email={Uri.EscapeDataString(newEmail)}&token={Uri.EscapeDataString(token)}";
-            await _emailService.SendEmailAsync(user.Name, newEmail, "Confirme seu novo e-mail - Arranjo Fácil",
-                $"<p>Olá, {WebUtility.HtmlEncode(user.Name)}. Você pediu para usar este endereço na sua conta do Arranjo Fácil.</p>" +
-                $"<p><a href='{link}' style='display:inline-block;background:#0f1412;color:#ffffff;padding:12px 18px;border-radius:999px;text-decoration:none'>Confirmar novo e-mail</a></p>" +
-                "<p style='color:#6b7280;font-size:13px'>Se não foi você, ignore este e-mail: nada será alterado.</p>");
+            // Limite por destinatário: o mesmo endereço não recebe uma enxurrada de pedidos (a resposta continua igual)
+            if (_throttle.TryAcquire(newEmail))
+            {
+                await _emailService.SendEmailAsync(user.Name, newEmail, "Confirme seu novo e-mail - Arranjo Fácil",
+                    $"<p>Olá, {WebUtility.HtmlEncode(user.Name)}. Você pediu para usar este endereço na sua conta do Arranjo Fácil.</p>" +
+                    $"<p><a href='{link}' style='display:inline-block;background:#0f1412;color:#ffffff;padding:12px 18px;border-radius:999px;text-decoration:none'>Confirmar novo e-mail</a></p>" +
+                    "<p style='color:#6b7280;font-size:13px'>Se não foi você, ignore este e-mail: nada será alterado.</p>");
+            }
             // Avisa o e-mail atual, para o dono perceber se alguém mexeu na conta
-            await _emailService.SendEmailAsync(user.Name, user.Email!, "Pedido de troca de e-mail - Arranjo Fácil",
-                "<p>Foi pedida a troca do e-mail da sua conta. Ela só vale quando o link enviado ao novo endereço for aberto.</p>" +
-                $"<p>Se não foi você, <a href='{FrontendUrl}/forgot-password'>redefina a senha agora</a>.</p>");
+            if (_throttle.TryAcquire(user.Email))
+            {
+                await _emailService.SendEmailAsync(user.Name, user.Email!, "Pedido de troca de e-mail - Arranjo Fácil",
+                    "<p>Foi pedida a troca do e-mail da sua conta. Ela só vale quando o link enviado ao novo endereço for aberto.</p>" +
+                    $"<p>Se não foi você, <a href='{FrontendUrl}/forgot-password'>redefina a senha agora</a>.</p>");
+            }
         }
         catch (Exception ex) { _logger.LogError(ex, "Falha ao enviar troca de e-mail"); }
 

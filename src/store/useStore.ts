@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { saveOfflinePlaylist, getOfflinePlaylist, saveOfflineCifra, getOfflineCifra, clearOffline, isNetworkError } from '../lib/offline';
+import { saveOfflinePlaylist, getOfflinePlaylist, saveOfflineCifra, getOfflineCifra, clearOffline, claimOfflineFor, isNetworkError } from '../lib/offline';
 import api from '../services/api';
 import type { User, Cifra, Playlist, SearchResults } from '../types';
 import { errorStatus, errorText } from '../lib/errors';
@@ -97,6 +97,7 @@ export const useStore = create<AppState>((set, get) => ({
 
     // Session Actions
     login: (token, refreshToken, user) => {
+        claimOfflineFor(user.id); // cópias offline de outra conta não passam para esta
         localStorage.setItem('token', token);
         localStorage.setItem('refreshToken', refreshToken);
         set({ currentUser: user, isAuthenticated: true });
@@ -105,6 +106,7 @@ export const useStore = create<AppState>((set, get) => ({
         try {
             const response = await api.post('/auth/google', { token });
             const { token: jwt, refreshToken, user } = response.data;
+            claimOfflineFor(user.id);
             localStorage.setItem('token', jwt);
             localStorage.setItem('refreshToken', refreshToken);
             set({ currentUser: user, isAuthenticated: true });
@@ -130,6 +132,7 @@ export const useStore = create<AppState>((set, get) => ({
         }
         try {
             const response = await api.get('/auth/me');
+            claimOfflineFor(response.data.id);
             set({ currentUser: response.data, isAuthenticated: true });
         } catch (error) {
             // Só sai da conta se o servidor recusou a sessão. Falha de rede (API acordando,
@@ -138,6 +141,7 @@ export const useStore = create<AppState>((set, get) => ({
             if (status === 401 || status === 403) {
                 localStorage.removeItem('token');
                 localStorage.removeItem('refreshToken');
+                clearOffline();
                 set({ isAuthenticated: false, currentUser: null });
             }
         } finally {

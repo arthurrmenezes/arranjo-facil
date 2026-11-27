@@ -17,12 +17,14 @@ public class PlaylistsController : ControllerBase
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ModerationService _moderation;
+    private readonly KeyedLocks _locks;
 
-    public PlaylistsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation)
+    public PlaylistsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation, KeyedLocks locks)
     {
         _context = context;
         _userManager = userManager;
         _moderation = moderation;
+        _locks = locks;
     }
 
     private bool IsAdmin => User.IsInRole(Roles.Admin);
@@ -153,6 +155,10 @@ public class PlaylistsController : ControllerBase
     public async Task<ActionResult<PlaylistDto>> CreatePlaylist(SavePlaylistDto dto)
     {
         var userId = _userManager.GetUserId(User)!;
+
+        // Um pedido por vez por usuário (veja MusicsController.CreateMusic)
+        using var creationLock = await _locks.AcquireAsync("create:" + userId);
+
         var quota = await _moderation.CheckPlaylistQuotaAsync(userId, IsAdmin);
         if (quota != null) return StatusCode(429, quota);
         if (_moderation.FindBlockedWord(dto.Title, dto.Description) != null)
@@ -177,6 +183,7 @@ public class PlaylistsController : ControllerBase
             UpdatedAt = DateTime.UtcNow,
         };
         _context.Playlists.Add(playlist);
+        _moderation.RecordCreation(userId, "playlist"); // conta para o limite diário mesmo se a playlist for apagada depois
         await _context.SaveChangesAsync();
 
         var result = await ProjectSummary(_context.Playlists.Where(p => p.Id == playlist.Id)).FirstAsync();
@@ -241,7 +248,12 @@ public class PlaylistsController : ControllerBase
             var next = playlist.Tracks.Count == 0 ? 0 : playlist.Tracks.Max(t => t.Position) + 1;
             playlist.Tracks.Add(new PlaylistTrack { PlaylistId = id, MusicId = musicId, Position = next, AddedAt = DateTime.UtcNow });
             playlist.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
+            try { await _context.SaveChangesAsync(); }
+            catch (DbUpdateException ex) when (DbErrors.IsRaceConflict(ex))
+            {
+                // Outro pedido igual já adicionou a música: o resultado é o mesmo, então não é erro
+                _context.ChangeTracker.Clear();
+            }
         }
 
         return await GetPlaylist(id);
@@ -278,7 +290,9 @@ public class PlaylistsController : ControllerBase
         if (playlist == null) return NotFound();
         if (playlist.AuthorId != _userManager.GetUserId(User)) return Forbid();
 
-        var order = dto.MusicIds.Select((musicId, index) => (musicId, index)).ToDictionary(x => x.musicId, x => x.index);
+        // Ids repetidos na lista valem só pela primeira vez (ToDictionary estourava com chave duplicada)
+        var order = new Dictionary<Guid, int>();
+        for (var index = 0; index < dto.MusicIds.Count; index++) order.TryAdd(dto.MusicIds[index], index);
         // Músicas não enviadas (ex.: ocultas) vão para o fim, mantendo a ordem relativa
         var i = 0;
         foreach (var t in playlist.Tracks.OrderBy(t => order.TryGetValue(t.MusicId, out var idx) ? idx : int.MaxValue).ThenBy(t => t.Position))
@@ -315,18 +329,19 @@ public class PlaylistsController : ControllerBase
         if (user == null || playlist == null) return NotFound();
         if (playlist.AuthorId != userId && (playlist.Visibility != "public" || playlist.IsHidden)) return NotFound();
 
-        if (user.FavoritePlaylists.Any(p => p.Id == id))
+        if (user.FavoritePlaylists.Any(p => p.Id == id)) user.FavoritePlaylists.Remove(playlist);
+        else user.FavoritePlaylists.Add(playlist);
+
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (DbErrors.IsRaceConflict(ex))
         {
-            user.FavoritePlaylists.Remove(playlist);
-            playlist.Favorites = Math.Max(0, playlist.Favorites - 1);
-        }
-        else
-        {
-            user.FavoritePlaylists.Add(playlist);
-            playlist.Favorites++;
+            // Clique duplo ou duas abas: outro pedido igual já fez a mudança. Devolve o estado de agora.
+            _context.ChangeTracker.Clear();
         }
 
-        await _context.SaveChangesAsync();
-        return Ok(new { isFavorited = user.FavoritePlaylists.Any(p => p.Id == id), favoritesCount = playlist.Favorites });
+        var count = await _context.Users.CountAsync(u => u.FavoritePlaylists.Any(p => p.Id == id));
+        await _context.Playlists.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Favorites, count));
+        var isFavorited = await _context.Users.AnyAsync(u => u.Id == userId && u.FavoritePlaylists.Any(p => p.Id == id));
+        return Ok(new { isFavorited, favoritesCount = count });
     }
 }

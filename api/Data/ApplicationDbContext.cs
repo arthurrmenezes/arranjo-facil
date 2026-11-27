@@ -19,6 +19,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ModerationLog> ModerationLogs { get; set; }
     public DbSet<StoredImage> Images { get; set; }
     public DbSet<UserSession> UserSessions { get; set; }
+    public DbSet<UsageEvent> UsageEvents { get; set; }
 
     // Mantém o texto de busca em dia sempre que uma música ou playlist é criada ou tem título, artista, letra ou tags alterados.
     // Mudar só curtidas ou visualizações não refaz o índice.
@@ -110,6 +111,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         });
 
         builder.Entity<ModerationLog>().HasIndex(l => l.CreatedAt);
+        builder.Entity<UsageEvent>(e => { e.HasIndex(u => new { u.UserId, u.Kind, u.CreatedAt }); e.HasIndex(u => u.CreatedAt); });
         builder.Entity<StoredImage>(e => { e.ToTable("Images"); e.HasIndex(i => new { i.OwnerId, i.CreatedAt }); });
         builder.Entity<UserSession>(e =>
         {

@@ -49,7 +49,7 @@ public class SearchController : ControllerBase
 
         // Usuários banidos não aparecem na busca; email nunca é exposto
         var users = await _context.Users
-            .Where(u => !(u.LockoutEnd != null && u.LockoutEnd > now) &&
+            .Where(u => !(u.BannedAt != null && u.LockoutEnd != null && u.LockoutEnd > now) &&
                         (u.Name.ToLower().Contains(query) ||
                         (u.UserName != null && u.UserName.ToLower().Contains(query))))
             .OrderByDescending(u => u.Followers.Count)

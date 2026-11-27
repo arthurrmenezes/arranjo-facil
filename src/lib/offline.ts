@@ -54,18 +54,36 @@ export const saveOfflineCifra = (c: Cifra) => write('cifra', c.id, c);
 export const getOfflineCifra = (id: string) => read<Cifra>('cifra', id);
 export const hasOfflinePlaylist = (id: string) => getOfflinePlaylist(id) !== null;
 
-/** Apaga todas as cópias (usado ao sair da conta, para não deixar dados no aparelho). */
+/** Guarda de quem são as cópias: a conta que estava logada quando elas foram salvas. */
+const OWNER_KEY = 'af:offline-owner';
+
+/**
+ * Apaga todas as cópias. É chamado ao sair da conta E sempre que a sessão cai sem o botão Sair
+ * (vencida, revogada, conta banida), para não deixar playlists e cifras privadas no aparelho.
+ */
 export const clearOffline = () => {
     try {
         const keys: string[] = [];
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key?.startsWith(PREFIX)) keys.push(key);
+            if (key?.startsWith(PREFIX) || key === OWNER_KEY) keys.push(key);
         }
         keys.forEach(k => localStorage.removeItem(k));
     } catch { /* ignora */ }
     // Também limpa o cache de dados do service worker
     try { navigator.serviceWorker?.controller?.postMessage({ type: 'clear-data' }); } catch { /* ignora */ }
+};
+
+/**
+ * Chamado quando uma conta entra neste navegador. As cópias antigas só ficam se forem DESTA mesma conta;
+ * se são de outra pessoa (ou de dono desconhecido, como as de versões antigas do site), são apagadas.
+ */
+export const claimOfflineFor = (userId: string) => {
+    try {
+        if (localStorage.getItem(OWNER_KEY) === userId) return;
+        clearOffline();
+        localStorage.setItem(OWNER_KEY, userId);
+    } catch { /* sem armazenamento: não há o que proteger */ }
 };
 
 export const isNetworkError = (error: unknown): boolean =>

@@ -22,10 +22,12 @@ public class ReportsController : ControllerBase
     private readonly IEmailService _email;
     private readonly IConfiguration _config;
     private readonly ILogger<ReportsController> _logger;
+    private readonly KeyedLocks _locks;
 
     public ReportsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ModerationService moderation,
-        IEmailService email, IConfiguration config, ILogger<ReportsController> logger)
+        IEmailService email, IConfiguration config, ILogger<ReportsController> logger, KeyedLocks locks)
     {
+        _locks = locks;
         _email = email;
         _config = config;
         _logger = logger;
@@ -39,6 +41,9 @@ public class ReportsController : ControllerBase
     public async Task<IActionResult> Create(CreateReportDto dto)
     {
         var userId = _userManager.GetUserId(User)!;
+
+        // Uma denúncia por vez por pessoa: sem isso, várias iguais ao mesmo tempo passam todas pela conferência de duplicadas
+        using var reportLock = await _locks.AcquireAsync("report:" + userId);
 
         if (!ReportTargets.All.Contains(dto.TargetType)) return BadRequest("Tipo inválido.");
         if (!ReportReasons.All.Contains(dto.Reason)) return BadRequest("Motivo inválido.");
