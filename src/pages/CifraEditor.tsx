@@ -381,18 +381,19 @@ export const CifraEditor = () => {
                             inputMode="url"
                         />
 
-                        <div className="flex-1 flex flex-col">
+                        <div className="flex-1 flex flex-col shrink-0">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Conteúdo
                                 <span className="font-normal text-gray-500 dark:text-gray-400"> · cole de qualquer site ou importe um arquivo; tom e capo são reconhecidos</span>
                             </label>
                             <textarea
-                                className={`flex-1 min-h-[24rem] w-full p-4 font-mono text-sm bg-white border rounded-lg focus:outline-none focus:ring-2 resize-none dark:bg-dark-surface dark:text-white ${errors.content
+                                className={`flex-1 min-h-[70vh] w-full p-4 font-mono text-[15px] leading-relaxed bg-white border rounded-lg focus:outline-none focus:ring-2 resize-y dark:bg-dark-surface dark:text-white ${errors.content
                                     ? 'border-red-500 focus:ring-red-500'
                                     : 'border-gray-300 focus:ring-primary-500 dark:border-dark-border'
                                     }`}
                                 value={content}
                                 onPaste={handlePaste}
+                                spellCheck={false}
                                 onChange={(e) => {
                                     setContent(e.target.value);
                                     if (errors.content) setErrors({ ...errors, content: '' });
