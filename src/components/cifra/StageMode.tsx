@@ -36,7 +36,6 @@ const store = (key: string, value: unknown) => { try { localStorage.setItem(key,
 const soundingKeyOf = (song: StageSong) => song.playlistKey || transposeKey(song.cifra.originalKey, song.cifra.capo ?? 0);
 
 const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-const atTop = () => window.scrollY <= 4;
 
 /** Teclas vindas de um campo (select do capo, por exemplo) não devem virar comando do palco. */
 const isTyping = (e: KeyboardEvent) => {
@@ -45,8 +44,8 @@ const isTyping = (e: KeyboardEvent) => {
 };
 
 /**
- * Modo palco: tela sempre acesa, tela cheia, rolagem automática, pedal Bluetooth e teclado
- * (setas e PageUp/PageDown), deslizar para trocar de música, "A seguir" com o tom e metrônomo.
+ * Modo palco: tela sempre acesa, tela cheia, rolagem automática, atalhos de teclado no computador,
+ * deslizar para trocar de música no celular, "A seguir" com o tom e metrônomo.
  */
 export const StageMode = ({ songs, index, onIndexChange, setTitle }: StageModeProps) => {
     const navigate = useNavigate();
@@ -182,8 +181,7 @@ const StageSongView = ({
         };
     }, [isPlaying]);
 
-    // Teclado e pedal Bluetooth (os pedais mandam setas ou PageUp/PageDown).
-    // Descer no fim da música passa para a próxima; subir no topo volta para a anterior.
+    // Atalhos de teclado no computador
     const latest = useRef({ hasPrev, hasNext, onPrev, onNext });
     useEffect(() => { latest.current = { hasPrev, hasNext, onPrev, onNext }; });
     useEffect(() => {
@@ -192,14 +190,8 @@ const StageSongView = ({
             const page = window.innerHeight * 0.8;
             const l = latest.current;
             switch (e.key) {
-                case 'ArrowDown': case 'PageDown':
-                    e.preventDefault();
-                    if (atBottom() && l.hasNext) l.onNext(); else window.scrollBy({ top: page, behavior: 'smooth' });
-                    break;
-                case 'ArrowUp': case 'PageUp':
-                    e.preventDefault();
-                    if (atTop() && l.hasPrev) l.onPrev(); else window.scrollBy({ top: -page, behavior: 'smooth' });
-                    break;
+                case 'ArrowDown': e.preventDefault(); window.scrollBy({ top: page, behavior: 'smooth' }); break;
+                case 'ArrowUp': e.preventDefault(); window.scrollBy({ top: -page, behavior: 'smooth' }); break;
                 case 'ArrowRight': if (l.hasNext) { e.preventDefault(); l.onNext(); } break;
                 case 'ArrowLeft': if (l.hasPrev) { e.preventDefault(); l.onPrev(); } break;
                 case ' ': e.preventDefault(); setIsPlaying(p => !p); break;
@@ -312,15 +304,14 @@ const StageSongView = ({
                             {fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
                         </button>
                     )}
-                    <button type="button" onClick={() => setShowHelp(h => !h)} className={cn(iconBtn, 'hidden md:block')} aria-label="Atalhos de teclado e pedal" aria-expanded={showHelp}>
+                    <button type="button" onClick={() => setShowHelp(h => !h)} className={cn(iconBtn, 'hidden md:block')} aria-label="Atalhos de teclado" aria-expanded={showHelp}>
                         <Keyboard className="h-5 w-5" />
                     </button>
                 </div>
 
                 {showHelp && (
                     <div className="w-full text-sm text-gray-600 dark:text-gray-300 grid sm:grid-cols-2 gap-x-6 gap-y-1 pt-2 border-t border-gray-200 dark:border-gray-800">
-                        <span><b>↓ / PageDown</b> desce a tela; no fim, próxima música</span>
-                        <span><b>↑ / PageUp</b> sobe; no topo, música anterior</span>
+                        <span><b>↓ / ↑</b> desce / sobe a tela</span>
                         <span><b>→ / ←</b> próxima / anterior</span>
                         <span><b>Espaço</b> rolagem automática</span>
                         <span><b>+ / −</b> tamanho da letra · <b>L</b> só letra · <b>F</b> tela cheia</span>

@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Avatar } from '../ui/Avatar';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { useEscape } from '../../lib/useEscape';
+import { InstallButton } from '../pwa/InstallApp';
 
 interface MobileDrawerProps {
     isOpen: boolean;
@@ -86,6 +87,7 @@ export const Drawer = ({ isOpen, onClose }: MobileDrawerProps) => {
                             <ListMusic className="h-5 w-5" /> Playlists
                         </Link>
                         <ThemeToggle withLabel className="px-4 rounded-lg" />
+                        <InstallButton className="w-full flex items-center gap-3 px-4 py-3 text-primary-700 hover:bg-gray-50 rounded-lg dark:text-primary-300 dark:hover:bg-white/5" />
 
 
                         <div className="my-4 border-t border-gray-100 dark:border-dark-border" />

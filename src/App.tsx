@@ -14,7 +14,21 @@ import { ErrorBoundary } from './components/ErrorBoundary';
  * é aberta. A home e o login ficam no pacote principal para abrirem instantaneamente.
  */
 function page<T extends Record<string, unknown>>(loader: () => Promise<T>, name: keyof T) {
-  return lazy(() => loader().then(m => ({ default: m[name] as ComponentType })));
+  return lazy(() => loader().then(m => ({ default: m[name] as ComponentType })).catch(reloadOnStaleBuild));
+}
+
+/**
+ * Saiu uma versão nova do site enquanto esta aba (ou o app instalado) estava aberta: os arquivos
+ * antigos já não existem no servidor. Recarrega uma vez para pegar a versão nova, em vez de dar erro.
+ */
+function reloadOnStaleBuild(error: unknown): never {
+  const KEY = 'af:chunk-reload';
+  const last = Number(sessionStorage.getItem(KEY) || 0);
+  if (navigator.onLine && Date.now() - last > 30_000) {
+    sessionStorage.setItem(KEY, String(Date.now()));
+    window.location.reload();
+  }
+  throw error;
 }
 
 const ForgotPassword = page(() => import('./pages/ForgotPassword'), 'ForgotPassword');

@@ -4,6 +4,10 @@ import App from './App.tsx'
 
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { GOOGLE_CLIENT_ID } from './lib/config';
+import { initPwa } from './lib/pwa';
+
+// App instalável: escuta o aviso do navegador antes de tudo, para não perdê-lo
+initPwa();
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -14,7 +18,7 @@ root.render(
     : <App />,
 )
 
-// Service worker: abre o site e toca cifras sem internet (só em produção)
+// Service worker: app instalável, abre e toca cifras sem internet (só em produção)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* sem offline, o site segue normal */ }); });
 }

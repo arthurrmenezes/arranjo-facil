@@ -20,8 +20,13 @@ const read = <T,>(kind: Kind, id: string): T | null => {
     }
 };
 
+// Horário sempre crescente: duas cópias no mesmo milissegundo não empatam (senão a mais nova podia ser a apagada)
+let lastAt = 0;
+const nextAt = () => (lastAt = Math.max(Date.now(), lastAt + 1));
+
 const write = (kind: Kind, id: string, data: unknown) => {
-    const save = () => localStorage.setItem(`${PREFIX}${kind}:${id}`, JSON.stringify({ at: Date.now(), data }));
+    const at = nextAt();
+    const save = () => localStorage.setItem(`${PREFIX}${kind}:${id}`, JSON.stringify({ at, data }));
     try {
         save();
     } catch {

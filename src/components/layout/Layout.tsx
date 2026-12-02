@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Music } from 'lucide-react';
 import { Header } from './Header';
 import { ToastProvider } from '../ui/Toast';
+import { InstallBanner, OfflineBar } from '../pwa/InstallApp';
 
 interface LayoutProps {
     children: React.ReactNode;
@@ -13,6 +14,7 @@ export const Layout = ({ children }: LayoutProps) => {
         <ToastProvider>
             {/* Fundo transparente: deixa aparecer o gradiente suave do body */}
             <div className="min-h-screen flex flex-col font-sans text-gray-900 dark:text-gray-100 transition-colors duration-200">
+                <OfflineBar />
                 <Header />
                 <main className="flex-1 container mx-auto px-4 py-8 animate-fade-in">
                     {children}
@@ -43,6 +45,7 @@ export const Layout = ({ children }: LayoutProps) => {
                         © {new Date().getFullYear()} Arranjo Fácil
                     </div>
                 </footer>
+                <InstallBanner />
             </div>
         </ToastProvider>
     );
