@@ -538,7 +538,7 @@ public partial class AdminController : ControllerBase
     {
         music.Title = dto.Title.Trim();
         music.Artist = dto.Artist.Trim();
-        music.Content = dto.Content;
+        music.Content = ContentRules.CleanCifraContent(dto.Content);
         music.OriginalKey = dto.OriginalKey;
         music.Tuning = dto.Tuning;
         music.Category = dto.Category;

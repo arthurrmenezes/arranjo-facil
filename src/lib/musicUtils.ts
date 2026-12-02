@@ -72,6 +72,14 @@ export function isChordLine(line: string): boolean {
     return chords > 0;
 }
 
+/**
+ * Tira caracteres invisíveis que vêm junto quando a cifra é copiada de outros sites
+ * (espaço de largura zero, BOM, \r) e troca o espaço "não separável" por espaço comum.
+ * Sem isso "​[Refrão]" não vira rótulo e "​   Bm   D" não é reconhecida como linha de acordes.
+ */
+export const cleanCifraContent = (content: string) =>
+    content.replace(/[​-‍⁠﻿\r]/g, '').replace(/ /g, ' ');
+
 /** Linha que é só um rótulo de seção: [Intro], [Refrão], [Primeira Parte]. */
 export const isSectionLine = (line: string) => /^\s*\[[^\]]+\]\s*$/.test(line) && !isChord(line.trim().slice(1, -1));
 
@@ -102,6 +110,7 @@ export function transposeChordLine(line: string, semitones: number, flats = fals
  * Rótulos como [Intro] ou [Final] não são tocados.
  */
 export function transposeContent(content: string, semitones: number, flats = false): string {
+    content = cleanCifraContent(content);
     if (!semitones) return content;
     return content.split('\n').map(line => {
         // Linha "Tom: D" no topo da cifra acompanha a mudança de tom

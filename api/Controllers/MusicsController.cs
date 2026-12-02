@@ -181,7 +181,7 @@ public class MusicsController : ControllerBase
     {
         m.Title = dto.Title.Trim();
         m.Artist = dto.Artist.Trim();
-        m.Content = dto.Content;
+        m.Content = ContentRules.CleanCifraContent(dto.Content);
         m.OriginalKey = dto.OriginalKey;
         m.Tuning = dto.Tuning;
         m.Category = dto.Category;

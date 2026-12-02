@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    flatsFor, getSemitoneDifference, isChord, isChordLine, isMinorKey, isSectionLine,
+    cleanCifraContent, flatsFor, getSemitoneDifference, isChord, isChordLine, isMinorKey, isSectionLine,
     transposeChord, transposeChordLine, transposeContent, transposeKey,
 } from './musicUtils';
 import { keysFor } from './constants';
@@ -113,5 +113,21 @@ describe('bemol ou sustenido conforme o tom de destino', () => {
         expect(keysFor('Am')).toContain('Gm');
         expect(keysFor('Am')).not.toContain('G');
         expect(keysFor('C')).toContain('Bb');
+    });
+});
+
+describe('cifra copiada de outro site', () => {
+    // Caso real ("Borboletas"): as linhas vinham com um espaço de largura zero no começo
+    const copied = '​[Intro] Bm  D\n​[Primeira Parte]\n​    Bm      D\r\n​Percebo que o tempo';
+    it('tira os caracteres invisíveis', () => {
+        expect(cleanCifraContent(copied)).toBe('[Intro] Bm  D\n[Primeira Parte]\n    Bm      D\nPercebo que o tempo');
+        expect(cleanCifraContent('G  D')).toBe('G  D');
+    });
+    it('reconhece rótulos e acordes depois de limpar', () => {
+        const lines = transposeContent(copied, 0).split('\n');
+        expect(isChordLine(lines[0])).toBe(true);
+        expect(isSectionLine(lines[1])).toBe(true);
+        expect(isChordLine(lines[2])).toBe(true);
+        expect(transposeContent(copied, 2).split('\n')[2]).toBe('    C#m     E');
     });
 });

@@ -3,7 +3,7 @@ using System.Net.Mail;
 namespace ArranjoFacil.API.Services;
 
 /// <summary>Regras de validação de conteúdo compartilhadas entre os controladores.</summary>
-public static class ContentRules
+public static partial class ContentRules
 {
     public const string InvalidVisibilityMessage = "Visibilidade inválida. Use \"public\" ou \"private\".";
     public const string InvalidKeyMessage = "Tom inválido. Use uma nota como C, F#, Bb ou Am.";
@@ -49,4 +49,14 @@ public static class ContentRules
         var domain = parsed.Host;
         return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.') && !domain.Contains("..");
     }
+
+    /// <summary>
+    /// Tira da cifra os caracteres invisíveis que vêm ao copiar de outros sites (espaço de largura zero, BOM, \r)
+    /// e troca o espaço não separável por espaço comum. Com eles "[Refrão]" e as linhas de acordes não eram reconhecidas.
+    /// </summary>
+    public static string CleanCifraContent(string content) =>
+        InvisibleChars().Replace(content, "").Replace(' ', ' ');
+
+    [System.Text.RegularExpressions.GeneratedRegex("[​-‍⁠﻿\r]")]
+    private static partial System.Text.RegularExpressions.Regex InvisibleChars();
 }
