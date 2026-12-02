@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { cn } from '../../lib/utils';
-import { isChord, isChordLine, isSectionLine, transposeContent } from '../../lib/musicUtils';
+import { chordParts, isChord, isChordLine, isColonLabel, isSectionLine, transposeContent } from '../../lib/musicUtils';
 
 interface CifraRendererProps {
     content?: string | null;
@@ -49,11 +49,11 @@ export const CifraRenderer = ({
                 if (isChordLine(line)) {
                     if (!showChords) {
                         // Modo cantor: some com os acordes, mas o rótulo da linha ("[Intro] G D") continua
-                        const labels = line.trim().split(/\s+/).filter(t => /^\[[^\]]+\]$/.test(t) && !isChord(t.slice(1, -1)));
+                        const labels = line.trim().split(/\s+/).filter(t => (/^\[[^\]]+\]$/.test(t) && !isChord(t.slice(1, -1))) || isColonLabel(t));
                         if (!labels.length) return null;
                         return (
                             <div key={i} className="font-sans text-[0.72em] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400 mt-3 mb-1">
-                                {labels.map(l => l.slice(1, -1)).join(' · ')}
+                                {labels.map(l => l.replace(/^\[|\]$|:$/g, '')).join(' · ')}
                             </div>
                         );
                     }
@@ -65,10 +65,21 @@ export const CifraRenderer = ({
                                 if (bracket && !isChord(bracket[1])) {
                                     return <span key={j} className="font-sans text-[0.72em] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">{bracket[1]}</span>;
                                 }
-                                return isChord(part) ? <span key={j} className={chordClass}>{part}</span> : <span key={j} className="text-gray-400">{part}</span>;
+                                const chord = chordParts(part);
+                                if (chord) {
+                                    const [pre, name, post] = chord;
+                                    return <span key={j}>{pre && <span className="text-gray-400">{pre}</span>}<span className={chordClass}>{name}</span>{post && <span className="text-gray-400">{post}</span>}</span>;
+                                }
+                                return <span key={j} className="text-gray-400">{part}</span>;
                             })}
                         </div>
                     );
+                }
+
+                // Só letra: tira os acordes entre colchetes e os espaços que só serviam para alinhar com os acordes
+                if (!showChords) {
+                    const text = line.replace(/\[([^\]]+)\]/g, (m, c) => (isChord(c) ? '' : m)).replace(/\s+/g, ' ').trim();
+                    return <div key={i} className="whitespace-pre-wrap leading-[1.6]">{text}</div>;
                 }
 
                 // Letra, possivelmente com acordes entre colchetes no meio

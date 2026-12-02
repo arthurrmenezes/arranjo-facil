@@ -222,6 +222,13 @@ public class SearchIndexTests
     }
 
     [Fact]
+    public void LyricLines_reconhece_E7_5_aumentado_6_9_Intro_parenteses_e_caminho_do_baixo()
+    {
+        const string c = "G7   C6(9)  E7(5+)   A7sus2\nE pelas ruas vão te seguindo\nIntro: E7M(9)  F#7/E\nE6/9\n( B C C#m7(b5) F#7(b13) )\nG   D (D-D-C#-C-A)\nDrão, Drão";
+        Assert.Equal(new[] { "E pelas ruas vão te seguindo", "Drão, Drão" }, SearchIndex.LyricLines(c).ToList());
+    }
+
+    [Fact]
     public void Snippet_devolve_a_linha_original_ou_nada()
     {
         const string c = "G   D\nNão adianta nada\nC   G\nSó isso";

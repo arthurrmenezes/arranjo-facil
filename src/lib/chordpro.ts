@@ -1,4 +1,7 @@
-import { cleanCifraContent, isChord, isChordLine, isSectionLine } from './musicUtils';
+import { chordParts, cleanCifraContent, isChord, isChordLine, isColonLabel, isSectionLine, transposeToken } from './musicUtils';
+
+/** Acorde (também com parêntese ou caminho do baixo) vai entre colchetes; o resto (|, x2) fica como está. */
+const asChordPro = (t: string) => (chordParts(t) || transposeToken(t, 1) !== t ? `[${t}]` : t);
 
 /** O que dá para tirar de um texto importado ou colado, além da cifra em si. */
 export interface ImportedCifra {
@@ -167,7 +170,7 @@ function mergeChordsIntoLyric(chordLine: string, lyric: string): string {
     // De trás para frente, para as posições da frente não mudarem
     for (let i = chords.length - 1; i >= 0; i--) {
         const { 0: token, index } = chords[i];
-        const text = isChord(token) ? `[${token}]` : token;
+        const text = asChordPro(token);
         out = out.padEnd(index!);
         out = out.slice(0, index) + text + out.slice(index);
     }
@@ -178,9 +181,9 @@ function mergeChordsIntoLyric(chordLine: string, lyric: string): string {
 function chordLineToChordPro(line: string): string[] {
     const out: string[] = [];
     const tokens = line.trim().split(/\s+/);
-    const label = tokens.filter(t => /^\[[^\]]+\]$/.test(t) && !isChord(t.slice(1, -1)));
-    for (const l of label) out.push(`{comment: ${l.slice(1, -1)}}`);
-    const rest = tokens.filter(t => !label.includes(t)).map(t => (isChord(t) ? `[${t}]` : t));
+    const label = tokens.filter(t => (/^\[[^\]]+\]$/.test(t) && !isChord(t.slice(1, -1))) || isColonLabel(t));
+    for (const l of label) out.push(`{comment: ${l.replace(/^\[|\]$|:$/g, '')}}`);
+    const rest = tokens.filter(t => !label.includes(t)).map(asChordPro);
     if (rest.length) out.push(rest.join(' '));
     return out;
 }

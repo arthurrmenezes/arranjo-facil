@@ -38,16 +38,31 @@ public static partial class SearchIndex
     }
 
     // Acorde: C, Am, F#m7, D7M(9), Bm7/A, Gsus4... (mesma ideia do site, em src/lib/musicUtils.ts)
-    [GeneratedRegex(@"^[A-G][#b]?(?:m(?!aj)|maj|M|dim|aug|sus|add|º|°|ø|\+|-|[0-9]|\((?:[#b+-]?[0-9]{1,2}[,/]?)+\)|[#b](?=[0-9]))*(?:/[A-G][#b]?)?$")]
+    [GeneratedRegex(@"^[A-G][#b]?(?:m(?!aj)|maj|M|dim|aug|sus|add|º|°|ø|\+|-|[0-9]|\((?:(?:add|sus|maj|M)?[#b+-]?[0-9]{1,2}[+-]?[,/]?)+\)|[#b](?=[0-9])|/[0-9]{1,2}(?![0-9]))*(?:/[A-G][#b]?)?$")]
     private static partial Regex ChordRegex();
 
     // Acordes no meio da letra ("Noite [G]feliz") e rótulos de seção ("[Refrão]")
     [GeneratedRegex(@"\[[^\]\r\n]*\]")]
     private static partial Regex BracketRegex();
 
-    // Marcas que podem aparecer numa linha de acordes: | || -- % x2 (2x)
-    [GeneratedRegex(@"^(\||\|\||-+|%|\(?\d+x\)?|\(?x\d+\)?)$", RegexOptions.IgnoreCase)]
+    // Marcas que podem aparecer numa linha de acordes: | || -- % x2 (2x) ( ) e rótulos "Intro:", "Solo:"
+    [GeneratedRegex(@"^(\||\|\||-+|%|\(|\)|\(?\d+x\)?|\(?x\d+\)?|(intro|introdução|introducao|solo|final|riff|refrão|refrao|ponte|interlúdio|interludio|base|dedilhado|passagem|pré-refrão|pre-refrao|coda|outro|verso|ref):)$", RegexOptions.IgnoreCase)]
     private static partial Regex ChordFillerRegex();
+
+    // Caminho do baixo entre parênteses: "(D-D-C#-C)"
+    [GeneratedRegex(@"^\([A-G][#b]?(?:-[A-G][#b]?)+\)$")]
+    private static partial Regex BassWalkRegex();
+
+    // Acorde, também com parêntese grudado de um lado: "(B", "C)" (mesma regra do site)
+    private static bool IsChordToken(string t)
+    {
+        if (ChordRegex().IsMatch(t) || BassWalkRegex().IsMatch(t)) return true;
+        var core = t;
+        if (core.StartsWith('(')) core = core[1..];
+        if (ChordRegex().IsMatch(core)) return true;
+        if (t.EndsWith(')') && ChordRegex().IsMatch(t[..^1])) return true;
+        return core.EndsWith(')') && core.Length > 1 && ChordRegex().IsMatch(core[..^1]);
+    }
 
     private static bool IsChordLine(string line)
     {
@@ -56,7 +71,7 @@ public static partial class SearchIndex
         var chords = 0;
         foreach (var t in tokens)
         {
-            if (ChordRegex().IsMatch(t)) chords++;
+            if (IsChordToken(t)) chords++;
             else if (!ChordFillerRegex().IsMatch(t) && !(t.StartsWith('[') && t.EndsWith(']'))) return false;
         }
         return chords > 0;

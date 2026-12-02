@@ -10,7 +10,7 @@ const noteIndex = (note: string) => {
  * Reconhece um acorde: C, Am, F#m7, D7M(9), A7(b13), Bm7/A, A#º, Gsus4, C/E, E7(#9) etc.
  * Usado para diferenciar linha de acordes de linha de letra e de rótulos como [Intro].
  */
-const CHORD_RE = /^[A-G][#b]?(?:m(?!aj)|maj|M|dim|aug|sus|add|º|°|ø|\+|-|[0-9]|\((?:[#b+-]?[0-9]{1,2}[,/]?)+\)|[#b](?=[0-9]))*(?:\/[A-G][#b]?)?$/;
+const CHORD_RE = /^[A-G][#b]?(?:m(?!aj)|maj|M|dim|aug|sus|add|º|°|ø|\+|-|[0-9]|\((?:(?:add|sus|maj|M)?[#b+-]?[0-9]{1,2}[+-]?[,/]?)+\)|[#b](?=[0-9])|\/[0-9]{1,2}(?![0-9]))*(?:\/[A-G][#b]?)?$/;
 
 export const isChord = (token: string) => CHORD_RE.test(token);
 
@@ -64,7 +64,10 @@ export function transposeChord(chord: string, semitones: number, flats = false):
         if (i === -1) return note;
         return scale[(((i + semitones) % 12) + 12) % 12];
     };
-    const [main, bass] = chord.split('/');
+    // O baixo é a barra seguida de nota ("Bm7/A"); "E6/9" não tem baixo, a barra faz parte do acorde
+    const slash = chord.search(/\/[A-G]/);
+    const main = slash < 0 ? chord : chord.slice(0, slash);
+    const bass = slash < 0 ? undefined : chord.slice(slash + 1);
     const m = main.match(/^([A-G][#b]?)(.*)$/);
     if (!m) return chord;
     const out = shift(m[1]) + m[2];
@@ -73,8 +76,39 @@ export function transposeChord(chord: string, semitones: number, flats = false):
     return out + '/' + (b ? shift(b[1]) + b[2] : bass);
 }
 
-/** Tokens que podem aparecer numa linha de acordes além dos acordes: |, x2, (2x), -, %, [Intro] */
-const isChordLineFiller = (t: string) => /^(\||\|\||-+|%|\(?\d+x\)?|\(?x\d+\)?|\[[^\]]*\])$/i.test(t);
+/** Rótulo com dois-pontos no começo de uma linha de acordes: "Intro: G D", "Solo: Am F". */
+export const isColonLabel = (t: string) =>
+    /^(intro|introdução|introducao|solo|final|riff|refrão|refrao|ponte|interlúdio|interludio|base|dedilhado|passagem|pré-refrão|pre-refrao|coda|outro|verso|ref):$/i.test(t);
+
+/** Caminho do baixo entre parênteses: "(D-D-C#-C)". */
+const BASS_WALK = /^\(([A-G][#b]?(?:-[A-G][#b]?)+)\)$/;
+
+/**
+ * Acorde com parêntese grudado de um lado: "(B", "C)" em "( B C )" ou "(Am  G)".
+ * Devolve [antes, acorde, depois] ou null se não houver acorde.
+ */
+export function chordParts(t: string): [string, string, string] | null {
+    for (const pre of t.startsWith('(') ? ['', '('] : ['']) {
+        for (const post of t.endsWith(')') ? ['', ')'] : ['']) {
+            const core = t.slice(pre.length, t.length - post.length);
+            if (core && isChord(core)) return [pre, core, post];
+        }
+    }
+    return null;
+}
+
+const isChordToken = (t: string) => chordParts(t) !== null || BASS_WALK.test(t);
+
+/** Transpõe um pedaço de linha de acordes (acorde, acorde com parêntese, caminho do baixo); o resto fica igual. */
+export function transposeToken(t: string, semitones: number, flats = false): string {
+    const walk = t.match(BASS_WALK);
+    if (walk) return '(' + walk[1].split('-').map(n => transposeChord(n, semitones, flats)).join('-') + ')';
+    const p = chordParts(t);
+    return p ? p[0] + transposeChord(p[1], semitones, flats) + p[2] : t;
+}
+
+/** Tokens que podem aparecer numa linha de acordes além dos acordes: |, x2, (2x), -, %, ( ), [Intro], Intro: */
+const isChordLineFiller = (t: string) => /^(\||\|\||-+|%|\(|\)|\(?\d+x\)?|\(?x\d+\)?|\[[^\]]*\])$/i.test(t) || isColonLabel(t);
 
 /** Linha só com acordes (formato "acordes em cima da letra"). */
 export function isChordLine(line: string): boolean {
@@ -82,7 +116,7 @@ export function isChordLine(line: string): boolean {
     if (tokens.length === 0) return false;
     let chords = 0;
     for (const t of tokens) {
-        if (isChord(t)) chords++;
+        if (isChordToken(t)) chords++;
         else if (!isChordLineFiller(t)) return false;
     }
     return chords > 0;
@@ -113,7 +147,7 @@ export function transposeChordLine(line: string, semitones: number, flats = fals
         // Se o acorde anterior cresceu, come espaço para manter a coluna (deixa ao menos 1)
         const overflow = out.length - last;
         out += overflow > 0 ? ' '.repeat(Math.max(1, gap.length - overflow)) : gap;
-        out += isChord(m[0]) ? transposeChord(m[0], semitones, flats) : m[0];
+        out += transposeToken(m[0], semitones, flats);
         last = start + m[0].length;
     }
     return out + line.slice(last);

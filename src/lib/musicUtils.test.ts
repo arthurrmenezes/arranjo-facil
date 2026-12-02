@@ -9,6 +9,28 @@ describe('isChord', () => {
     it.each(['C', 'Am', 'F#m7', 'D7M(9)', 'Bm7/A', 'Gsus4', 'C/E', 'A#º', 'Bb', 'E7(#9)'])('reconhece %s', c => {
         expect(isChord(c)).toBe(true);
     });
+    // Acordes de "Carinhoso": E7(5+) fazia a linha inteira virar letra (aparecia no "Só letra" e não transpunha)
+    it.each(['E7(5+)', 'G5+', 'Ab°', 'Bm5+', 'C6(9)', 'A7(13)', 'D6(9)', 'C#m7(b5)', 'B7(b9)', 'G7M(6)', 'Ab7M', 'A7sus2', 'E7/G#', 'Bm7/F#', 'C7(9+)', 'G7(add9)', 'D7(sus4)', 'F7M(#11)'])('reconhece %s', c => {
+        expect(isChord(c)).toBe(true);
+    });
+    it('reconhece linhas de acordes com rótulo "Intro:", 6/9, parênteses soltos e caminho do baixo', () => {
+        for (const l of ['Intro: E7M(9)  F#7/E  F#m7', 'E6/9', '( B C C#m7(b5)  F#7(b13) )', 'G           D (D-D-D-D-C#-C-A)', '(Am  G)  F'])
+            expect(isChordLine(l), l).toBe(true);
+        // letra continua sendo letra
+        for (const l of ['Drão, Drão', 'E (eu) te amo', 'Intro: e depois o refrão', 'A (b5) volta'])
+            expect(isChordLine(l), l).toBe(false);
+    });
+    it('transpõe 6/9, acorde com parêntese grudado e caminho do baixo', () => {
+        expect(transposeChord('E6/9', 1)).toBe('F6/9');
+        expect(transposeChord('E6/9/G#', 2)).toBe('F#6/9/A#');
+        expect(transposeChordLine('( B C )', 2)).toBe('( C# D )');
+        expect(transposeChordLine('G (D-C#-C)', 2)).toBe('A (E-D#-D)');
+        expect(transposeChordLine('Intro: G  D', 2)).toBe('Intro: A  E');
+    });
+    it('linha com acorde aumentado entre parênteses é linha de acordes', () => {
+        expect(isChordLine('G7       C6(9)  E7(5+)     A7sus2')).toBe(true);
+        expect(transposeChordLine('G7       C6(9)  E7(5+)     A7sus2', 2)).toBe('A7       D6(9)  F#7(5+)    B7sus2');
+    });
     it.each(['Noite', 'feliz', 'Intro', 'H', 'Do', 'letra,'])('não confunde "%s" com acorde', t => {
         expect(isChord(t)).toBe(false);
     });
