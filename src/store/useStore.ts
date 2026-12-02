@@ -3,6 +3,10 @@ import { saveOfflinePlaylist, getOfflinePlaylist, saveOfflineCifra, getOfflineCi
 import api from '../services/api';
 import type { User, Cifra, Playlist, SearchResults } from '../types';
 import { errorStatus, errorText } from '../lib/errors';
+import { loadCachedUser, saveCachedUser } from '../lib/session';
+
+// Quem estava logado neste aparelho: o site já abre logado ao recarregar, enquanto a API confirma
+const cachedUser = loadCachedUser();
 
 /** Filtros enviados como query string nas listas (busca, categoria, página...). */
 type QueryParams = Record<string, string | number | boolean | undefined>;
@@ -75,8 +79,8 @@ let playlistsRequest = 0;
 
 export const useStore = create<AppState>((set, get) => ({
     // Initial State
-    currentUser: null,
-    isAuthenticated: false,
+    currentUser: cachedUser,
+    isAuthenticated: !!cachedUser,
     isAuthChecking: true,
     isLoading: false,
     error: null,
@@ -555,3 +559,8 @@ export const useStore = create<AppState>((set, get) => ({
         }
     },
 }));
+
+// Mantém a cópia do usuário no aparelho igual à sessão (login, perfil editado, saída).
+useStore.subscribe((state, prev) => {
+    if (state.currentUser !== prev.currentUser) saveCachedUser(state.currentUser);
+});

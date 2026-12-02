@@ -1,8 +1,7 @@
 import { mediaUrl, profilePath } from '../lib/media';
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Play, Trash2, Plus, Edit2, Heart, Search, Share2, ChevronUp, ChevronDown, Printer, MessageCircle, WifiOff } from 'lucide-react';
-import { hasOfflinePlaylist } from '../lib/offline';
+import { Play, Trash2, Plus, Edit2, Heart, Search, Share2, ChevronUp, ChevronDown, Printer } from 'lucide-react';
 import { keysFor } from '../lib/constants';
 import { ImageUpload } from '../components/ui/ImageUpload';
 import { ReportButton } from '../components/moderation/ReportButton';
@@ -37,10 +36,14 @@ export const PlaylistDetail = () => {
     const [isLoadingLibrary, setIsLoadingLibrary] = useState(false);
     const [librarySearch, setLibrarySearch] = useState('');
 
+    // Qual playlist já terminou de carregar: antes disso, "não encontrada" seria mentira (a API pode estar acordando)
+    const [loadedId, setLoadedId] = useState<string | null>(null);
+
     useEffect(() => {
-        if (id) {
-            fetchPlaylist(id);
-        }
+        if (!id) return;
+        let active = true;
+        fetchPlaylist(id).finally(() => { if (active) setLoadedId(id); });
+        return () => { active = false; };
     }, [id, fetchPlaylist]);
 
     const playlist = playlists.find(p => p.id === id);
@@ -79,11 +82,22 @@ export const PlaylistDetail = () => {
         }
     }, [isAddMusicModalOpen, currentUser, toast]);
 
+    if (!playlist && loadedId !== id) {
+        return (
+            <Layout>
+                <div className="flex justify-center py-24" role="status" aria-label="Carregando playlist">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
+                </div>
+            </Layout>
+        );
+    }
+
     if (!playlist) {
         return (
             <Layout>
                 <div className="text-center py-12">
                     <h2 className="text-xl font-bold">Playlist não encontrada</h2>
+                    <p className="text-gray-500 dark:text-gray-400 mt-1">Ela pode ter sido apagada ou ser privada.</p>
                     <Button onClick={() => navigate('/playlists')} className="mt-4">Voltar</Button>
                 </div>
             </Layout>
@@ -197,15 +211,6 @@ export const PlaylistDetail = () => {
         }
     };
 
-    // O WhatsApp monta a prévia (título, descrição e capa) a partir do link
-    const handleWhatsApp = () => {
-        const text = `🎵 ${playlist.title}
-${window.location.href}`;
-        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-    };
-
-    const availableOffline = hasOfflinePlaylist(playlist.id);
-
     const filteredLibrary = libraryMusics.filter(m =>
         m.title.toLowerCase().includes(librarySearch.toLowerCase()) ||
         m.artist.toLowerCase().includes(librarySearch.toLowerCase())
@@ -257,11 +262,6 @@ ${window.location.href}`;
                                     >
                                         Compartilhar
                                     </Button>
-                                    {playlist.visibility === 'public' && (
-                                        <Button variant="secondary" size="sm" leftIcon={<MessageCircle className="h-4 w-4" />} onClick={handleWhatsApp}>
-                                            WhatsApp
-                                        </Button>
-                                    )}
                                     <Link to={`/playlists/${playlist.id}/print`}>
                                         <Button variant="secondary" size="sm" leftIcon={<Printer className="h-4 w-4" />}>
                                             Imprimir / PDF
@@ -281,11 +281,6 @@ ${window.location.href}`;
                                 </div>
                             </div>
                             <p className="text-gray-500 dark:text-gray-400 text-lg">{playlist.description}</p>
-                            {availableOffline && (
-                                <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-primary-700 dark:text-primary-300">
-                                    <WifiOff className="h-3.5 w-3.5" /> Disponível offline neste aparelho
-                                </p>
-                            )}
                         </div>
 
                         <div className="flex items-center gap-2">

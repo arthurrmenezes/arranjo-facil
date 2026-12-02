@@ -15,7 +15,7 @@ import type { User } from '../types';
 import { usePageTitle } from '../lib/usePageTitle';
 
 export const Profile = () => {
-    const { currentUser, cifras, playlists, fetchCifras, fetchPlaylists, fetchUser, toggleFollow, createPlaylist } = useStore();
+    const { currentUser, isAuthChecking, cifras, playlists, fetchCifras, fetchPlaylists, fetchUser, toggleFollow, createPlaylist } = useStore();
     // Aceita /users/:id e /:username
     const params = useParams<{ id?: string; handle?: string }>();
     const id = params.id ?? params.handle;
@@ -25,7 +25,8 @@ export const Profile = () => {
     const [profileUser, setProfileUser] = useState<User | null>(null);
     usePageTitle(profileUser ? `${profileUser.name} (@${profileUser.username})` : null);
     const [isFollowing, setIsFollowing] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
+    // Começa carregando: sem isso, "Usuário não encontrado" piscava antes da primeira resposta
+    const [isLoading, setIsLoading] = useState(true);
 
     // Playlist Creation State
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -44,10 +45,12 @@ export const Profile = () => {
                 if (user?.username && params.id) navigate(profilePath(user), { replace: true });
             } else {
                 setProfileUser(currentUser);
+                // Próprio perfil: enquanto a sessão é conferida, ainda não dá para dizer "não autenticado"
+                setIsLoading(isAuthChecking && !currentUser);
             }
         };
         loadUser();
-    }, [id, isSelfKey, currentUser, fetchUser]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [id, isSelfKey, currentUser, isAuthChecking, fetchUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (profileUser) {

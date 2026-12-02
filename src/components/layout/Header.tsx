@@ -8,10 +8,13 @@ import { Avatar } from '../ui/Avatar';
 import { useStore } from '../../store/useStore';
 import { Drawer } from './Drawer';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { hasSessionToken } from '../../lib/session';
 
 export const Header = () => {
     const navigate = useNavigate();
-    const { currentUser, isAuthenticated, logout } = useStore();
+    const { currentUser, isAuthenticated, isAuthChecking, logout } = useStore();
+    // Tem sessão neste aparelho e a API ainda está conferindo: não mostra "Entrar" para quem está logado
+    const sessionPending = isAuthChecking && !isAuthenticated && hasSessionToken();
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -160,6 +163,8 @@ export const Header = () => {
                                     </>
                                 )}
                             </div>
+                        ) : sessionPending ? (
+                            <div className="h-10 w-28 rounded-full bg-gray-100 dark:bg-white/5 animate-pulse" aria-label="Carregando sua conta" />
                         ) : (
                             <div className="flex items-center gap-3">
                                 <Link to="/login">

@@ -51,7 +51,8 @@
 
   /* Rolagem horizontal sem barra (carrosséis) */
   .scroll-row {
-    @apply flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4;
+    /* scroll-px-4: o encaixe respeita a margem interna; sem isso a faixa abria já rolada 16px e a seta da esquerda aparecia por cima do 1º card */
+    @apply flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 scroll-px-4;
     scrollbar-width: none;
   }
   .scroll-row::-webkit-scrollbar { display: none; }

@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { clearOffline } from '../lib/offline';
+import { clearCachedUser } from '../lib/session';
 
 const BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:5218/api';
 
@@ -22,6 +23,7 @@ let refreshing: Promise<string> | null = null;
 export const clearSession = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('refreshToken');
+    clearCachedUser();
     clearOffline(); // sessão caída: as cópias privadas não podem ficar para a próxima pessoa que usar este navegador
 };
 
