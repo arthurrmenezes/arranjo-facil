@@ -106,4 +106,16 @@ public class ShareTests
         Assert.Contains("Tom original: G", ok);
         Assert.DoesNotContain("Cifra-privada", await Html($"/api/share/musics/{priv}"));
     }
+
+    [Fact]
+    public async Task Sem_capa_a_previa_usa_a_imagem_padrao_do_site()
+    {
+        var u = await Api.NewUser(_f, _c);
+        var id = await NewPlaylist(u, "Sem capa", "public");
+
+        var html = await Html($"/api/share/playlists/{id}");
+
+        Assert.Contains("<meta property=\"og:image\" content=\"https://site.test/og-default.png\">", html);
+        Assert.Contains("og-default.png", await Html($"/api/share/playlists/{Guid.NewGuid()}"));
+    }
 }

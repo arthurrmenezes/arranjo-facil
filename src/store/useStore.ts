@@ -68,6 +68,11 @@ interface AppState {
     fetchUserFollowers: (userId: string) => Promise<void>;
 }
 
+// Número da última listagem pedida: ao digitar rápido, uma resposta antiga que chega
+// depois da nova não pode sobrescrever o resultado (a lista "voltava" para a busca anterior).
+let cifrasRequest = 0;
+let playlistsRequest = 0;
+
 export const useStore = create<AppState>((set, get) => ({
     // Initial State
     currentUser: null,
@@ -151,14 +156,15 @@ export const useStore = create<AppState>((set, get) => ({
 
     // Fetch Actions
     fetchCifras: async (params?: QueryParams) => {
+        const request = ++cifrasRequest;
         set({ isLoading: true });
         try {
             const response = await api.get('/musics', { params });
-            set({ cifras: response.data });
+            if (request === cifrasRequest) set({ cifras: Array.isArray(response.data) ? response.data : [] });
         } catch (error) {
             console.error('Error fetching cifras:', error);
         } finally {
-            set({ isLoading: false });
+            if (request === cifrasRequest) set({ isLoading: false });
         }
     },
     fetchCifra: async (id: string) => {
@@ -191,14 +197,15 @@ export const useStore = create<AppState>((set, get) => ({
         }
     },
     fetchPlaylists: async (params?: QueryParams) => {
+        const request = ++playlistsRequest;
         set({ isLoading: true });
         try {
             const response = await api.get('/playlists', { params });
-            set({ playlists: Array.isArray(response.data) ? response.data : [] });
+            if (request === playlistsRequest) set({ playlists: Array.isArray(response.data) ? response.data : [] });
         } catch (error) {
             console.error('Error fetching playlists:', error);
         } finally {
-            set({ isLoading: false });
+            if (request === playlistsRequest) set({ isLoading: false });
         }
     },
     fetchPlaylist: async (id: string) => {

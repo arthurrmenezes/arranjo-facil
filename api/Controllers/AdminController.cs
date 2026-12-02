@@ -467,7 +467,8 @@ public partial class AdminController : ControllerBase
     public async Task<ActionResult<AdminMusicDto>> CreateMusic(AdminSaveMusicDto dto)
     {
         if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
-        var authorId = string.IsNullOrWhiteSpace(dto.AuthorId) ? CurrentUserId! : dto.AuthorId;
+        if (!ContentRules.IsValidReferenceUrl(dto.ReferenceUrl)) return BadRequest(ContentRules.InvalidReferenceUrlMessage);
+        var authorId =string.IsNullOrWhiteSpace(dto.AuthorId) ? CurrentUserId! : dto.AuthorId;
         if (!await _context.Users.AnyAsync(u => u.Id == authorId)) return BadRequest("Autor não encontrado.");
 
         var music = new Music { AuthorId = authorId, CreatedAt = DateTime.UtcNow };
@@ -484,6 +485,7 @@ public partial class AdminController : ControllerBase
         var music = await _context.Musics.Include(m => m.Author).FirstOrDefaultAsync(m => m.Id == id);
         if (music == null) return NotFound();
         if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
+        if (!ContentRules.IsValidReferenceUrl(dto.ReferenceUrl)) return BadRequest(ContentRules.InvalidReferenceUrlMessage);
 
         if (!string.IsNullOrWhiteSpace(dto.AuthorId) && dto.AuthorId != music.AuthorId)
         {
@@ -544,6 +546,9 @@ public partial class AdminController : ControllerBase
         music.Category = dto.Category;
         music.Visibility = ContentRules.NormalizeVisibility(dto.Visibility) ?? "private";
         music.Tags = dto.Tags ?? new();
+        music.Capo = dto.Capo;
+        music.Bpm = dto.Bpm;
+        music.ReferenceUrl = ContentRules.NormalizeReferenceUrl(dto.ReferenceUrl);
         music.UpdatedAt = DateTime.UtcNow;
     }
 
@@ -560,6 +565,9 @@ public partial class AdminController : ControllerBase
         IsHidden = m.IsHidden,
         HiddenReason = m.HiddenReason,
         Tags = m.Tags,
+        Capo = m.Capo,
+        Bpm = m.Bpm,
+        ReferenceUrl = m.ReferenceUrl,
         Views = m.Views,
         Favorites = m.Favorites,
         CreatedAt = m.CreatedAt,

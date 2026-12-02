@@ -1,7 +1,7 @@
 import { mediaUrl } from '../lib/media';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, ListMusic, Music, Search } from 'lucide-react';
+import { Plus, ListMusic, Music, Search, Loader2 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Layout } from '../components/layout/Layout';
 import { Button } from '../components/ui/Button';
@@ -11,7 +11,7 @@ import { Modal } from '../components/ui/Modal';
 import { useToast } from '../components/ui/Toast';
 
 export const PlaylistIndex = () => {
-    const { fetchPlaylists, playlists, createPlaylist, currentUser, isAuthenticated } = useStore();
+    const { fetchPlaylists, playlists: storePlaylists, createPlaylist, currentUser, isAuthenticated, isLoading } = useStore();
     const { toast } = useToast();
     const [search, setSearch] = useState('');
     const [sortBy, setSortBy] = useState('newest');
@@ -20,16 +20,19 @@ export const PlaylistIndex = () => {
     const [newPlaylistTitle, setNewPlaylistTitle] = useState('');
     const [newPlaylistDesc, setNewPlaylistDesc] = useState('');
     const [newPlaylistVisibility, setNewPlaylistVisibility] = useState('public');
+    // A lista do store pode ter vindo de outra página: só mostra depois da primeira busca daqui
+    const [loaded, setLoaded] = useState(false);
+    const playlists = loaded ? storePlaylists : [];
 
     useEffect(() => {
         const timer = setTimeout(() => {
             fetchPlaylists({
-                search,
+                search: search.trim() || undefined,
                 filter: filterBy,
                 sort: sortBy,
                 limit: 50
-            });
-        }, 300);
+            }).then(() => setLoaded(true));
+        }, search ? 300 : 0); // Espera parar de digitar; clique em filtro busca na hora
 
         return () => clearTimeout(timer);
     }, [fetchPlaylists, search, filterBy, sortBy]);
@@ -138,7 +141,11 @@ export const PlaylistIndex = () => {
                     </div>
                 </div>
 
-                {playlists.length === 0 ? (
+                {!loaded || (isLoading && playlists.length === 0) ? (
+                    <div className="flex justify-center py-12" role="status" aria-label="Carregando">
+                        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+                    </div>
+                ) : playlists.length === 0 ? (
                     <div className="text-center py-12">
                         <div className="bg-gray-100 dark:bg-gray-800 rounded-full p-4 inline-flex mb-4">
                             <ListMusic className="h-8 w-8 text-gray-400" />
@@ -149,7 +156,7 @@ export const PlaylistIndex = () => {
                         </p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                    <div className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 transition-opacity ${isLoading ? 'opacity-60' : ''}`}>
                         {playlists.map((playlist) => (
                             <Link key={playlist.id} to={`/playlists/${playlist.id}`}>
                                 <Card hoverable className="h-full flex flex-col group">

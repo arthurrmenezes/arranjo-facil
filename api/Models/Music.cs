@@ -24,6 +24,16 @@ public class Music
 
     public string Visibility { get; set; } = "public"; // public, private
 
+    /// <summary>Casa do capotraste com que os acordes escritos são tocados (0 = sem capo).</summary>
+    public int Capo { get; set; }
+
+    /// <summary>Andamento em batidas por minuto, para o metrônomo do modo palco.</summary>
+    public int? Bpm { get; set; }
+
+    /// <summary>Link de referência para ouvir a música (YouTube, Spotify...).</summary>
+    [MaxLength(500)]
+    public string? ReferenceUrl { get; set; }
+
     public List<string> Tags { get; set; } = new();
 
     /// <summary>Texto para busca (título, artista, tags e letra, em minúsculas e sem acento). Mantido pelo ApplicationDbContext.</summary>

@@ -20,7 +20,7 @@ public static class MusicRanking
     public static IQueryable<MusicDto> Project(IQueryable<Music> q) => q.Select(m => new MusicDto
     {
         Id = m.Id, Title = m.Title, Artist = m.Artist, OriginalKey = m.OriginalKey, Tuning = m.Tuning,
-        Category = m.Category, Visibility = m.Visibility, Tags = m.Tags, Likes = m.Likes, Favorites = m.Favorites,
+        Category = m.Category, Visibility = m.Visibility, Tags = m.Tags, Capo = m.Capo, Bpm = m.Bpm, Likes = m.Likes, Favorites = m.Favorites,
         Views = m.Views, CreatedAt = m.CreatedAt, UpdatedAt = m.UpdatedAt, AuthorId = m.AuthorId,
         Author = m.Author == null ? null : new PublicUserDto { Id = m.Author.Id, Name = m.Author.Name, Username = m.Author.UserName ?? "", Avatar = m.Author.Avatar },
     });

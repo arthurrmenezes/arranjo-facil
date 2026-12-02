@@ -9,7 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { CifraRenderer } from '../../components/cifra/CifraRenderer';
 import { Field, Panel, inputClass, formatDate } from './adminUi';
 
-const EMPTY: SaveMusic = { title: '', artist: '', content: '', originalKey: 'C', tuning: TUNINGS[0], category: 'Outros', visibility: 'public', tags: [] };
+const EMPTY: SaveMusic = { title: '', artist: '', content: '', originalKey: 'C', tuning: TUNINGS[0], category: 'Outros', visibility: 'public', tags: [], capo: 0, bpm: null, referenceUrl: null };
 
 export const AdminMusicEditor = () => {
     const { id } = useParams<{ id: string }>();
@@ -34,7 +34,7 @@ export const AdminMusicEditor = () => {
         if (isNew) return;
         adminApi.music(id!).then(m => {
             setMusic(m);
-            setForm({ title: m.title, artist: m.artist, content: m.content ?? '', originalKey: m.originalKey, tuning: m.tuning, category: m.category, visibility: m.visibility, tags: m.tags });
+            setForm({ title: m.title, artist: m.artist, content: m.content ?? '', originalKey: m.originalKey, tuning: m.tuning, category: m.category, visibility: m.visibility, tags: m.tags, capo: m.capo ?? 0, bpm: m.bpm ?? null, referenceUrl: m.referenceUrl ?? null });
             setTagsText(m.tags.join(', '));
         }).catch(() => { toast('Cifra não encontrada', 'error'); navigate('/admin/musics'); })
             .finally(() => setLoading(false));
@@ -143,6 +143,27 @@ export const AdminMusicEditor = () => {
                         </select>
                     </Field>
                     <Field label="Tags (separadas por vírgula)"><input className={inputClass} value={tagsText} onChange={e => setTagsText(e.target.value)} placeholder="natal, missa, entrada" /></Field>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Field label="Capotraste">
+                            <select className={inputClass} value={form.capo} onChange={e => set('capo', Number(e.target.value))}>
+                                <option value={0}>Sem capo</option>
+                                {Array.from({ length: 11 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}ª casa</option>)}
+                            </select>
+                        </Field>
+                        <Field label="BPM">
+                            <input
+                                className={inputClass}
+                                type="number"
+                                min={30}
+                                max={300}
+                                value={form.bpm ?? ''}
+                                onChange={e => set('bpm', e.target.value ? Number(e.target.value) : null)}
+                            />
+                        </Field>
+                    </div>
+                    <Field label="Link de referência">
+                        <input className={inputClass} value={form.referenceUrl ?? ''} onChange={e => set('referenceUrl', e.target.value || null)} placeholder="https://www.youtube.com/watch?v=..." />
+                    </Field>
 
                     <div className="pt-2 border-t border-gray-100 dark:border-dark-border space-y-2">
                         <Field label={isNew ? 'Autor (vazio = você)' : 'Transferir autoria'}>

@@ -47,7 +47,16 @@ export const CifraRenderer = ({
 
                 // Linha só de acordes: mantém os espaços para alinhar com a letra
                 if (isChordLine(line)) {
-                    if (!showChords) return null;
+                    if (!showChords) {
+                        // Modo cantor: some com os acordes, mas o rótulo da linha ("[Intro] G D") continua
+                        const labels = line.trim().split(/\s+/).filter(t => /^\[[^\]]+\]$/.test(t) && !isChord(t.slice(1, -1)));
+                        if (!labels.length) return null;
+                        return (
+                            <div key={i} className="font-sans text-[0.72em] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400 mt-3 mb-1">
+                                {labels.map(l => l.slice(1, -1)).join(' · ')}
+                            </div>
+                        );
+                    }
                     return (
                         <div key={i} className="whitespace-pre leading-[1.6]">
                             {line.split(/(\s+)/).map((part, j) => {

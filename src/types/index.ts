@@ -30,6 +30,12 @@ export interface Cifra {
     tuning: string;
     category: string;
     content: string; // The raw chord content
+    /** Casa do capotraste com que os acordes escritos são tocados (0 = sem capo) */
+    capo?: number;
+    /** Andamento, para o metrônomo do modo palco */
+    bpm?: number | null;
+    /** Link para ouvir a música (YouTube, Spotify...) */
+    referenceUrl?: string | null;
     tags: string[];
     likes: number;
     favorites: number;

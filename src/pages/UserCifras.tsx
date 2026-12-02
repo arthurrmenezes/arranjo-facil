@@ -6,6 +6,7 @@ import type { User } from '../types';
 import { Layout } from '../components/layout/Layout';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { usePageTitle } from '../lib/usePageTitle';
 
 const CATEGORIES = [
     "Todas",
@@ -25,6 +26,7 @@ export const UserCifras = () => {
     const { fetchCifras, fetchUser, cifras, users, isLoading } = useStore();
     const [selectedCategory, setSelectedCategory] = useState("Todas");
     const [user, setUser] = useState<User | null>(null);
+    usePageTitle(user ? `Cifras de ${user.name}` : null);
 
     useEffect(() => {
         const loadData = async () => {

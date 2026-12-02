@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
+import { pageTitle, routeTitle } from './lib/usePageTitle';
 import { Home } from './pages/Home';
 import { Login, Signup } from './pages/Auth';
 import { useStore } from './store/useStore';
@@ -53,6 +54,16 @@ const PageLoader = () => (
   </div>
 );
 
+/**
+ * Título da aba conforme a página ("Playlists · Arranjo Fácil"). Fica antes das rotas: as páginas de
+ * uma cifra, playlist ou perfil rodam depois e trocam pelo nome delas (usePageTitle).
+ */
+const RouteTitle = () => {
+  const { pathname } = useLocation();
+  useEffect(() => { document.title = pageTitle(routeTitle(pathname)); }, [pathname]);
+  return null;
+};
+
 /** /username → perfil público (estilo Instagram). /@username redireciona para /username. */
 const HandleRoute = () => {
   const { handle } = useParams();
@@ -70,6 +81,7 @@ function App() {
 
   return (
     <Router>
+      <RouteTitle />
       <ToastProvider>
         <ErrorBoundary>
         <Suspense fallback={<PageLoader />}>

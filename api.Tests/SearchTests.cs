@@ -238,3 +238,133 @@ public class SearchIndexTests
         Assert.True(SearchIndex.ForMusic(m).Length <= SearchIndex.MaxLength);
     }
 }
+
+/// <summary>Filtros e ordem das listas de /cifras e /playlists, e a limpeza da cifra ao salvar.</summary>
+[Collection("api")]
+public class ListFilterTests
+{
+    private readonly ApiFactory _f;
+    private readonly HttpClient _c;
+
+    public ListFilterTests(ApiFactory f)
+    {
+        _f = f;
+        _c = f.Client();
+    }
+
+    private async Task<Guid> NewMusic(TestUser u, string title, string artist, string content)
+    {
+        var res = await _c.Send(HttpMethod.Post, "/api/musics",
+            new { title, artist, content, originalKey = "G", tuning = "E A D G B E", category = "MPB", visibility = "public" }, u.Access);
+        res.EnsureSuccessStatusCode();
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    private async Task<List<string>> Titles(string url, TestUser u)
+    {
+        var res = await _c.Send(HttpMethod.Get, url, null, u.Access);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().Select(m => m.GetProperty("title").GetString()!).ToList();
+    }
+
+    [Fact]
+    public async Task Ordem_a_z_das_cifras_aceita_o_valor_que_o_site_manda()
+    {
+        var u = await Api.NewUser(_f, _c);
+        await NewMusic(u, "beta", "X", "G");
+        await NewMusic(u, "Alfa", "X", "G");
+        await NewMusic(u, "gama", "X", "G");
+
+        Assert.Equal(["Alfa", "beta", "gama"], await Titles("/api/musics?filter=mine&sort=a-z", u));
+        Assert.Equal(["gama", "beta", "Alfa"], await Titles("/api/musics?filter=mine&sort=z-a", u));
+    }
+
+    [Fact]
+    public async Task Filtro_de_categoria_das_cifras()
+    {
+        var u = await Api.NewUser(_f, _c);
+        await NewMusic(u, "Uma MPB", "X", "G");
+        var res = await _c.Send(HttpMethod.Post, "/api/musics",
+            new { title = "Um Gospel", artist = "X", content = "G", originalKey = "G", tuning = "E A D G B E", category = "Gospel", visibility = "public" }, u.Access);
+        res.EnsureSuccessStatusCode();
+
+        Assert.Equal(["Um Gospel"], await Titles("/api/musics?filter=mine&category=Gospel", u));
+    }
+
+    [Fact]
+    public async Task Ordem_a_z_das_playlists_nao_diferencia_maiusculas()
+    {
+        var u = await Api.NewUser(_f, _c);
+        foreach (var t in new[] { "beta", "Alfa", "Gama" })
+            (await _c.Send(HttpMethod.Post, "/api/playlists", new { title = t, visibility = "public" }, u.Access)).EnsureSuccessStatusCode();
+
+        Assert.Equal(["Alfa", "beta", "Gama"], await Titles("/api/playlists?filter=mine&sort=a-z", u));
+        Assert.Equal(["Gama", "beta", "Alfa"], await Titles("/api/playlists?filter=mine&sort=z-a", u));
+    }
+
+    [Fact]
+    public async Task Cifra_copiada_de_outro_site_e_salva_sem_caracteres_invisiveis()
+    {
+        var u = await Api.NewUser(_f, _c);
+        var id = await NewMusic(u, "Copiada", "X", "\u200B[Refrão]\r\n\u200B   Bm\u00A0D\n\uFEFFletra");
+        var res = await _c.Send(HttpMethod.Get, $"/api/musics/{id}", null, u.Access);
+        var content = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("content").GetString();
+        Assert.Equal("[Refrão]\n   Bm D\nletra", content);
+    }
+
+    // ───────── Capotraste, BPM e link de referência ─────────
+
+    private Task<HttpResponseMessage> Save(TestUser u, object extra, HttpMethod? method = null, Guid? id = null)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["title"] = "Com extras", ["artist"] = "X", ["content"] = "G\nletra", ["originalKey"] = "G",
+            ["tuning"] = "E A D G B E", ["category"] = "MPB", ["visibility"] = "public",
+        };
+        foreach (var p in extra.GetType().GetProperties()) body[p.Name] = p.GetValue(extra);
+        return _c.Send(method ?? HttpMethod.Post, id == null ? "/api/musics" : $"/api/musics/{id}", body, u.Access);
+    }
+
+    [Fact]
+    public async Task Capo_bpm_e_link_sao_salvos_e_voltam_na_cifra()
+    {
+        var u = await Api.NewUser(_f, _c);
+        var res = await Save(u, new { capo = 2, bpm = 76, referenceUrl = "  https://www.youtube.com/watch?v=abc  " });
+        res.EnsureSuccessStatusCode();
+        var id = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var m = await (await _c.Send(HttpMethod.Get, $"/api/musics/{id}", null, u.Access)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, m.GetProperty("capo").GetInt32());
+        Assert.Equal(76, m.GetProperty("bpm").GetInt32());
+        Assert.Equal("https://www.youtube.com/watch?v=abc", m.GetProperty("referenceUrl").GetString());
+
+        // Editar sem os campos limpa (capo 0, sem BPM, sem link)
+        (await Save(u, new { }, HttpMethod.Put, id)).EnsureSuccessStatusCode();
+        m = await (await _c.Send(HttpMethod.Get, $"/api/musics/{id}", null, u.Access)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, m.GetProperty("capo").GetInt32());
+        Assert.Equal(JsonValueKind.Null, m.GetProperty("bpm").ValueKind);
+        Assert.Equal(JsonValueKind.Null, m.GetProperty("referenceUrl").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,oi")]
+    [InlineData("youtube")]
+    [InlineData("ftp://arquivos.exemplo.com/musica.mp3")]
+    public async Task Link_de_referencia_que_nao_e_http_e_recusado(string url)
+    {
+        var u = await Api.NewUser(_f, _c);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(u, new { referenceUrl = url })).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(12, null)]
+    [InlineData(-1, null)]
+    [InlineData(0, 10)]
+    [InlineData(0, 400)]
+    public async Task Capo_e_bpm_fora_da_faixa_sao_recusados(int capo, int? bpm)
+    {
+        var u = await Api.NewUser(_f, _c);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(u, new { capo, bpm })).StatusCode);
+    }
+}

@@ -16,6 +16,7 @@ import { ConfirmModal, Modal } from '../components/ui/Modal';
 import { Input } from '../components/ui/Input';
 import api from '../services/api';
 import type { Cifra } from '../types';
+import { usePageTitle } from '../lib/usePageTitle';
 
 export const PlaylistDetail = () => {
     const { id } = useParams<{ id: string }>();
@@ -43,6 +44,7 @@ export const PlaylistDetail = () => {
     }, [id, fetchPlaylist]);
 
     const playlist = playlists.find(p => p.id === id);
+    usePageTitle(playlist?.title);
 
     useEffect(() => {
         if (playlist) {

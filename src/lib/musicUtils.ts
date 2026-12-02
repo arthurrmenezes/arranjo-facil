@@ -39,6 +39,22 @@ export function transposeKey(key: string, semitones: number): string {
     return transposeChord(key, semitones, flatsFor(key, semitones));
 }
 
+/** Tons maiores e menores com formas fáceis no violão (sem pestana). */
+const EASY_SHAPES = new Set(['C', 'D', 'E', 'G', 'A', 'Am', 'Dm', 'Em']);
+
+/**
+ * Onde pôr o capotraste para tocar um tom com formas fáceis. Ex.: para Bb → capo 1 (forma de A) ou 3 (forma de G).
+ * Devolve as casas de 1 a 7 cuja forma é fácil; a forma vem com a grafia do tom (sustenido ou bemol).
+ */
+export function capoSuggestions(soundingKey: string): { capo: number; shape: string }[] {
+    const out: { capo: number; shape: string }[] = [];
+    for (let capo = 1; capo <= 7; capo++) {
+        const shape = transposeKey(soundingKey, -capo);
+        if (EASY_SHAPES.has(shape)) out.push({ capo, shape });
+    }
+    return out;
+}
+
 /** Transpõe a nota do acorde (raiz e baixo, ex.: Bm7/A → Cm7/A#). Com flats, escreve bemol em vez de sustenido. */
 export function transposeChord(chord: string, semitones: number, flats = false): string {
     if (!semitones) return chord;

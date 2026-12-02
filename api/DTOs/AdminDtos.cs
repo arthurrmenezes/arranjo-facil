@@ -111,6 +111,9 @@ public class AdminMusicDto
     public bool IsHidden { get; set; }
     public string? HiddenReason { get; set; }
     public List<string> Tags { get; set; } = new();
+    public int Capo { get; set; }
+    public int? Bpm { get; set; }
+    public string? ReferenceUrl { get; set; }
     public int Views { get; set; }
     public int Favorites { get; set; }
     public int PlaylistsCount { get; set; }
@@ -131,6 +134,9 @@ public class AdminSaveMusicDto
     public string Category { get; set; } = "Outros";
     public string Visibility { get; set; } = "public";
     public List<string>? Tags { get; set; }
+    [Range(0, 11)] public int Capo { get; set; }
+    [Range(30, 300)] public int? Bpm { get; set; }
+    [MaxLength(500)] public string? ReferenceUrl { get; set; }
     /// <summary>Opcional: transfere a autoria. Vazio = mantém (ou admin atual na criação).</summary>
     public string? AuthorId { get; set; }
 }

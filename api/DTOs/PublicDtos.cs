@@ -31,6 +31,9 @@ public class MusicDto
     public string Category { get; set; } = string.Empty;
     public string Visibility { get; set; } = string.Empty;
     public List<string> Tags { get; set; } = new();
+    public int Capo { get; set; }
+    public int? Bpm { get; set; }
+    public string? ReferenceUrl { get; set; }
     public int Likes { get; set; }
     public int Favorites { get; set; }
     public int Views { get; set; }
@@ -60,6 +63,9 @@ public class MusicDto
         Category = m.Category,
         Visibility = m.Visibility,
         Tags = m.Tags,
+        Capo = m.Capo,
+        Bpm = m.Bpm,
+        ReferenceUrl = m.ReferenceUrl,
         Likes = m.Likes,
         Favorites = m.Favorites,
         Views = m.Views,
@@ -103,6 +109,9 @@ public class SaveMusicDto
     [MaxLength(50)] public string Category { get; set; } = "Outros";
     public string Visibility { get; set; } = "public";
     public List<string>? Tags { get; set; }
+    [Range(0, 11)] public int Capo { get; set; }
+    [Range(30, 300)] public int? Bpm { get; set; }
+    [MaxLength(500)] public string? ReferenceUrl { get; set; }
 }
 
 public class SavePlaylistDto

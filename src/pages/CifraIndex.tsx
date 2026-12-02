@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Plus, Heart, Music, Eye } from 'lucide-react';
+import { Search, Plus, Heart, Music, Eye, Loader2 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
@@ -8,41 +8,38 @@ import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Layout } from '../components/layout/Layout';
 
-type SortOption = 'newest' | 'oldest' | 'a-z' | 'z-a' | 'popular';
+type SortOption = 'newest' | 'oldest' | 'a-z' | 'z-a' | 'popular' | 'favorites';
 type FilterOption = 'library' | 'mine' | 'favorites';
 
 import { formatCount } from '../lib/utils';
+import { CATEGORIES } from '../lib/constants';
 
 export const CifraIndex = () => {
-    const { fetchCifras, cifras, isAuthenticated } = useStore();
+    const { fetchCifras, cifras, isAuthenticated, isLoading } = useStore();
     const [search, setSearch] = useState('');
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [sortBy, setSortBy] = useState<SortOption>('newest');
     const [filterBy, setFilterBy] = useState<FilterOption>('library');
+    // A lista do store pode ter vindo de outra página: só mostra depois da primeira busca daqui
+    const [loaded, setLoaded] = useState(false);
 
-    // Fetch data when filters change
+    // Busca de novo quando os filtros mudam. A categoria é filtrada na API: antes os botões
+    // eram montados com as tags das 50 cifras carregadas e filtravam só essas.
     useEffect(() => {
         const timer = setTimeout(() => {
             fetchCifras({
-                search,
+                search: search.trim() || undefined,
                 filter: filterBy,
                 sort: sortBy,
+                category: selectedCategory ?? undefined,
                 limit: 50
-            });
-        }, 300); // Debounce search
+            }).then(() => setLoaded(true));
+        }, search ? 300 : 0); // Espera parar de digitar; clique em filtro busca na hora
 
         return () => clearTimeout(timer);
-    }, [fetchCifras, search, filterBy, sortBy]);
+    }, [fetchCifras, search, filterBy, sortBy, selectedCategory]);
 
-    const categories = useMemo(() => {
-        const allTags = cifras.flatMap(c => c.tags);
-        return Array.from(new Set(allTags));
-    }, [cifras]);
-
-    const filteredCifras = useMemo(() => {
-        if (!selectedCategory) return cifras;
-        return cifras.filter(cifra => cifra.tags.includes(selectedCategory));
-    }, [cifras, selectedCategory]);
+    const filteredCifras = loaded ? cifras : [];
 
     return (
         <Layout>
@@ -99,7 +96,7 @@ export const CifraIndex = () => {
                             >
                                 Todas
                             </Button>
-                            {categories.map(cat => (
+                            {CATEGORIES.map(cat => (
                                 <Button
                                     key={cat}
                                     variant={selectedCategory === cat ? 'primary' : 'secondary'}
@@ -146,7 +143,11 @@ export const CifraIndex = () => {
                     </div>
                 </div>
 
-                {filteredCifras.length === 0 ? (
+                {!loaded || (isLoading && filteredCifras.length === 0) ? (
+                    <div className="flex justify-center py-12" role="status" aria-label="Carregando">
+                        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+                    </div>
+                ) : filteredCifras.length === 0 ? (
                     <div className="text-center py-12">
                         <div className="bg-gray-100 dark:bg-gray-800 rounded-full p-4 inline-flex mb-4">
                             <Music className="h-8 w-8 text-gray-400" />
@@ -162,7 +163,7 @@ export const CifraIndex = () => {
                         )}
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity ${isLoading ? 'opacity-60' : ''}`}>
                         {filteredCifras.map((cifra) => (
                             <Link key={cifra.id} to={`/cifras/${cifra.id}`}>
                                 <Card hoverable className="h-full flex flex-col">

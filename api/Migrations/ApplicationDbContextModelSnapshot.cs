@@ -234,6 +234,12 @@ namespace ArranjoFacil.API.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("Bpm")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Capo")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasColumnType("text");
@@ -260,6 +266,10 @@ namespace ArranjoFacil.API.Migrations
                     b.Property<string>("OriginalKey")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("ReferenceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("SearchText")
                         .IsRequired()

@@ -67,6 +67,9 @@ export interface AdminMusic {
     isHidden: boolean;
     hiddenReason?: string;
     tags: string[];
+    capo: number;
+    bpm?: number | null;
+    referenceUrl?: string | null;
     views: number;
     favorites: number;
     playlistsCount: number;
@@ -93,7 +96,7 @@ export interface AdminPlaylist {
     musics?: { id: string; title: string; artist: string; originalKey: string }[];
 }
 
-export type SaveMusic = Pick<AdminMusic, 'title' | 'artist' | 'originalKey' | 'tuning' | 'category' | 'visibility' | 'tags'> & {
+export type SaveMusic = Pick<AdminMusic, 'title' | 'artist' | 'originalKey' | 'tuning' | 'category' | 'visibility' | 'tags' | 'capo' | 'bpm' | 'referenceUrl'> & {
     content: string;
     authorId?: string;
 };

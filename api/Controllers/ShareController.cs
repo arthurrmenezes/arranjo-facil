@@ -26,6 +26,11 @@ public class ShareController : ControllerBase
 
     private string FrontendUrl => (_config["App:FrontendUrl"] ?? "http://localhost:5173").TrimEnd('/');
 
+    /// <summary>Imagem padrão da prévia (public/og-default.png no site), para links sem capa própria.</summary>
+    private string DefaultImage => $"{FrontendUrl}/og-default.png";
+
+    private const string SiteDescription = "Cifras, arranjos e repertórios para tocar.";
+
     [HttpGet("playlists/{id:guid}")]
     public async Task<ContentResult> Playlist(Guid id)
     {
@@ -48,13 +53,13 @@ public class ShareController : ControllerBase
             .FirstOrDefaultAsync();
 
         var url = $"{FrontendUrl}/playlists/{id}";
-        if (p == null) return Page("Arranjo Fácil", "Cifras, arranjos e repertórios para tocar.", url, null);
+        if (p == null) return Page("Arranjo Fácil", SiteDescription, url, DefaultImage);
 
         var desc = !string.IsNullOrWhiteSpace(p.Description)
             ? p.Description!
             : $"Repertório com {p.Count} {(p.Count == 1 ? "música" : "músicas")}" + (p.Author != null ? $" por {p.Author}" : "") + ".";
         if (p.Songs.Count > 0) desc += " " + string.Join(", ", p.Songs) + (p.Count > p.Songs.Count ? "…" : "");
-        return Page(p.Title, desc, url, AbsoluteImage(p.Cover));
+        return Page(p.Title, desc, url, AbsoluteImage(p.Cover) ?? DefaultImage);
     }
 
     [HttpGet("musics/{id:guid}")]
@@ -66,9 +71,9 @@ public class ShareController : ControllerBase
             .FirstOrDefaultAsync();
 
         var url = $"{FrontendUrl}/cifras/{id}";
-        if (m == null) return Page("Arranjo Fácil", "Cifras, arranjos e repertórios para tocar.", url, null);
+        if (m == null) return Page("Arranjo Fácil", SiteDescription, url, DefaultImage);
 
-        return Page($"{m.Title} – {m.Artist}", $"Cifra de {m.Title}, de {m.Artist}. Tom original: {m.OriginalKey}. Troque o tom e toque no modo palco.", url, null);
+        return Page($"{m.Title} – {m.Artist}", $"Cifra de {m.Title}, de {m.Artist}. Tom original: {m.OriginalKey}. Troque o tom e toque no modo palco.", url, DefaultImage);
     }
 
     /// <summary>Capas enviadas ao site ficam na própria API ("/api/images/..."); capas externas só se forem https.</summary>

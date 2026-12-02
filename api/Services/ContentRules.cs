@@ -50,6 +50,17 @@ public static partial class ContentRules
         return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.') && !domain.Contains("..");
     }
 
+    public const string InvalidReferenceUrlMessage = "Link de referência inválido. Use um endereço completo, começando com https://.";
+
+    /// <summary>Link de referência: vazio, ou um endereço http(s) completo (nada de "javascript:" e afins).</summary>
+    public static bool IsValidReferenceUrl(string? url) =>
+        string.IsNullOrWhiteSpace(url)
+        || (Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u)
+            && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp)
+            && u.Host.Contains('.'));
+
+    public static string? NormalizeReferenceUrl(string? url) => string.IsNullOrWhiteSpace(url) ? null : url.Trim();
+
     /// <summary>
     /// Tira da cifra os caracteres invisíveis que vêm ao copiar de outros sites (espaço de largura zero, BOM, \r)
     /// e troca o espaço não separável por espaço comum. Com eles "[Refrão]" e as linhas de acordes não eram reconhecidas.

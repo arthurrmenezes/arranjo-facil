@@ -12,6 +12,7 @@ import { Modal } from '../components/ui/Modal';
 import { Input } from '../components/ui/Input';
 import { useToast } from '../components/ui/Toast';
 import type { User } from '../types';
+import { usePageTitle } from '../lib/usePageTitle';
 
 export const Profile = () => {
     const { currentUser, cifras, playlists, fetchCifras, fetchPlaylists, fetchUser, toggleFollow, createPlaylist } = useStore();
@@ -22,6 +23,7 @@ export const Profile = () => {
     const isSelfKey = !id || id === currentUser?.id || id.toLowerCase() === currentUser?.username?.toLowerCase();
     const { toast } = useToast();
     const [profileUser, setProfileUser] = useState<User | null>(null);
+    usePageTitle(profileUser ? `${profileUser.name} (@${profileUser.username})` : null);
     const [isFollowing, setIsFollowing] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
 

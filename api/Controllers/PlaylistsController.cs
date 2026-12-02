@@ -98,8 +98,9 @@ public class PlaylistsController : ControllerBase
             "popular" => query.OrderByDescending(p => p.Likes).ThenByDescending(p => p.Favorites),
             "favorites" => query.OrderByDescending(p => p.Favorites),
             "oldest" => query.OrderBy(p => p.CreatedAt),
-            "a-z" => query.OrderBy(p => p.Title),
-            "z-a" => query.OrderByDescending(p => p.Title),
+            // Sem diferenciar maiúsculas ("abc" não vai para o fim da lista)
+            "a-z" or "az" => query.OrderBy(p => p.Title.ToLower()),
+            "z-a" or "za" => query.OrderByDescending(p => p.Title.ToLower()),
             _ => query.OrderByDescending(p => p.CreatedAt),
         };
 

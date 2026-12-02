@@ -75,7 +75,8 @@ public class MusicsController : ControllerBase
             "oldest" => query.OrderBy(c => c.CreatedAt),
             "popular" => query.OrderByDescending(c => c.Views),
             "favorites" => query.OrderByDescending(c => c.Favorites),
-            "az" => query.OrderBy(c => c.Title.ToLower()),
+            // O site manda "a-z"; antes só "az" era aceito e o A-Z mostrava as mais recentes
+            "az" or "a-z" => query.OrderBy(c => c.Title.ToLower()),
             "za" or "z-a" => query.OrderByDescending(c => c.Title.ToLower()),
             _ => query.OrderByDescending(c => c.CreatedAt)
         };
@@ -139,6 +140,7 @@ public class MusicsController : ControllerBase
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Unauthorized();
         if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
+        if (!ContentRules.IsValidReferenceUrl(dto.ReferenceUrl)) return BadRequest(ContentRules.InvalidReferenceUrlMessage);
 
         // Um pedido por vez por usuário: sem isso, vários pedidos juntos passam todos pela conferência do limite diário
         using var creationLock = await _locks.AcquireAsync("create:" + user.Id);
@@ -168,6 +170,7 @@ public class MusicsController : ControllerBase
         if (existing == null) return NotFound();
         if (existing.AuthorId != _userManager.GetUserId(User)) return Forbid();
         if (ContentRules.NormalizeVisibility(dto.Visibility) == null) return BadRequest(ContentRules.InvalidVisibilityMessage);
+        if (!ContentRules.IsValidReferenceUrl(dto.ReferenceUrl)) return BadRequest(ContentRules.InvalidReferenceUrlMessage);
 
         var blocked = _moderation.FindBlockedWord(dto.Title, dto.Artist, dto.Content, string.Join(' ', dto.Tags ?? new()));
         if (blocked != null) return BadRequest("O conteúdo contém termos não permitidos pelas diretrizes da comunidade.");
@@ -187,6 +190,9 @@ public class MusicsController : ControllerBase
         m.Category = dto.Category;
         m.Visibility = ContentRules.NormalizeVisibility(dto.Visibility) ?? "private"; // já validado; na dúvida, privado
         m.Tags = (dto.Tags ?? new()).Select(t => t.Trim()).Where(t => t.Length is > 0 and <= 40).Distinct().Take(15).ToList();
+        m.Capo = dto.Capo;
+        m.Bpm = dto.Bpm;
+        m.ReferenceUrl = ContentRules.NormalizeReferenceUrl(dto.ReferenceUrl);
         m.UpdatedAt = DateTime.UtcNow;
     }
 

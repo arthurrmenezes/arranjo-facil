@@ -5,6 +5,7 @@ import { useStore } from '../store/useStore';
 import { Button } from '../components/ui/Button';
 import { CifraRenderer } from '../components/cifra/CifraRenderer';
 import { flatsFor, getSemitoneDifference, transposeKey } from '../lib/musicUtils';
+import { usePageTitle } from '../lib/usePageTitle';
 
 /**
  * Repertório pronto para imprimir ou salvar em PDF (no diálogo de impressão, escolha "Salvar como PDF").
@@ -28,6 +29,7 @@ export const PlaylistPrint = () => {
     }, []);
 
     const playlist = playlists.find(p => p.id === id);
+    usePageTitle(playlist ? `${playlist.title} – repertório` : null);
     const musics = playlist?.musics ?? [];
 
     if (!playlist) return <div className="min-h-screen flex items-center justify-center bg-white text-gray-700">Carregando repertório...</div>;
