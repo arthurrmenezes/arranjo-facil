@@ -75,10 +75,10 @@ export function isChordLine(line: string): boolean {
 /**
  * Tira caracteres invisíveis que vêm junto quando a cifra é copiada de outros sites
  * (espaço de largura zero, BOM, \r) e troca o espaço "não separável" por espaço comum.
- * Sem isso "​[Refrão]" não vira rótulo e "​   Bm   D" não é reconhecida como linha de acordes.
+ * Sem isso "\u200B[Refrão]" não vira rótulo e "\u200B   Bm   D" não é reconhecida como linha de acordes.
  */
 export const cleanCifraContent = (content: string) =>
-    content.replace(/[​-‍⁠﻿\r]/g, '').replace(/ /g, ' ');
+    content.replace(/[\u200B-\u200D\u2060\uFEFF\r]/g, '').replace(/\u00A0/g, ' ');
 
 /** Linha que é só um rótulo de seção: [Intro], [Refrão], [Primeira Parte]. */
 export const isSectionLine = (line: string) => /^\s*\[[^\]]+\]\s*$/.test(line) && !isChord(line.trim().slice(1, -1));

@@ -118,10 +118,10 @@ describe('bemol ou sustenido conforme o tom de destino', () => {
 
 describe('cifra copiada de outro site', () => {
     // Caso real ("Borboletas"): as linhas vinham com um espaço de largura zero no começo
-    const copied = '​[Intro] Bm  D\n​[Primeira Parte]\n​    Bm      D\r\n​Percebo que o tempo';
+    const copied = '\u200B[Intro] Bm  D\n\u200B[Primeira Parte]\n\u200B    Bm      D\r\n\u200BPercebo que o tempo';
     it('tira os caracteres invisíveis', () => {
         expect(cleanCifraContent(copied)).toBe('[Intro] Bm  D\n[Primeira Parte]\n    Bm      D\nPercebo que o tempo');
-        expect(cleanCifraContent('G  D')).toBe('G  D');
+        expect(cleanCifraContent('G\u00A0\u00A0D')).toBe('G  D');
     });
     it('reconhece rótulos e acordes depois de limpar', () => {
         const lines = transposeContent(copied, 0).split('\n');

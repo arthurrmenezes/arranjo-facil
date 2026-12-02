@@ -55,8 +55,8 @@ public static partial class ContentRules
     /// e troca o espaço não separável por espaço comum. Com eles "[Refrão]" e as linhas de acordes não eram reconhecidas.
     /// </summary>
     public static string CleanCifraContent(string content) =>
-        InvisibleChars().Replace(content, "").Replace(' ', ' ');
+        InvisibleChars().Replace(content, "").Replace('\u00A0', ' ');
 
-    [System.Text.RegularExpressions.GeneratedRegex("[​-‍⁠﻿\r]")]
+    [System.Text.RegularExpressions.GeneratedRegex("[\u200B-\u200D\u2060\uFEFF\r]")]
     private static partial System.Text.RegularExpressions.Regex InvisibleChars();
 }
